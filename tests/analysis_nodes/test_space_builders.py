@@ -253,6 +253,9 @@ def test_update_from_center_and_cov(
         ("OTTriangularDistribution", 0.5, None, None),
         ("OTTriangularDistribution", 0.5, 0.48, 0.5),
         ("OTNormalDistribution", 0.5, 0.48, 0.5),
+        # A bound equal to 0.0 is kept (issue #167).
+        ("OTNormalDistribution", 0.5, 0.0, None),
+        ("OTNormalDistribution", -0.5, None, 0.0),
     ],
 )
 def test_update_from_center_and_cov_with_truncation(
