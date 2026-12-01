@@ -23,6 +23,7 @@ Pydantic.dataclasses).
 from __future__ import annotations
 
 import json
+from collections import Counter
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -32,6 +33,7 @@ from gemseo.utils.string_tools import MultiLineString
 from pydantic import Field
 from pydantic import confloat
 from pydantic import create_model
+from pydantic import model_validator
 
 from vimseo.analysis_nodes.space.random_variable_interface import (
     add_random_variable_interface,
@@ -69,6 +71,23 @@ class Material(BaseJsonIO):
     """
     description: str = ""
     material_relations: list[MaterialRelation] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _check_unique_property_names(self) -> Material:
+        """Reject a property name used twice, in a relation or over several ones.
+
+        A property is identified by its name only, e.g. by :meth:`get_values_as_dict`:
+        a duplicate would silently override the value of the first property.
+        """
+        counts = Counter(prop.name for prop in self.properties)
+        duplicates = sorted(name for name, count in counts.items() if count > 1)
+        if duplicates:
+            msg = (
+                f"The property names of the material {self.name} shall be unique over "
+                f"all its material relations; duplicated: {duplicates}."
+            )
+            raise ValueError(msg)
+        return self
 
     @property
     def properties(self):
