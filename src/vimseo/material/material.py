@@ -23,7 +23,6 @@ Pydantic.dataclasses).
 from __future__ import annotations
 
 import json
-from collections import Counter
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -79,8 +78,8 @@ class Material(BaseJsonIO):
         A property is identified by its name only, e.g. by :meth:`get_values_as_dict`:
         a duplicate would silently override the value of the first property.
         """
-        counts = Counter(prop.name for prop in self.properties)
-        duplicates = sorted(name for name, count in counts.items() if count > 1)
+        names = [prop.name for prop in self.properties]
+        duplicates = sorted({name for name in names if names.count(name) > 1})
         if duplicates:
             msg = (
                 f"The property names of the material {self.name} shall be unique over "
