@@ -19,8 +19,13 @@ from copy import deepcopy
 from typing import TYPE_CHECKING
 
 from vimseo.core.components.base_component import BaseComponent
+from vimseo.utilities.json_grammar_utils import check_grammar_restriction
+from vimseo.utilities.json_grammar_utils import read_json_grammar
+from vimseo.utilities.json_grammar_utils import to_json_grammar
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     from gemseo.core.discipline import Discipline
 
     from vimseo.core.load_case import LoadCase
@@ -31,11 +36,41 @@ class DisciplineWrapperComponent(BaseComponent):
 
     auto_detect_grammar_files = False
 
-    def __init__(self, load_case: LoadCase, discipline: Discipline):
+    def __init__(
+        self,
+        load_case: LoadCase,
+        discipline: Discipline,
+        input_grammar_file: Path | str = "",
+    ):
+        """
+        Args:
+            input_grammar_file: The path to a JSON grammar file bounding the inputs of
+                the discipline, i.e. giving the domain of validity of the model: the
+                model reads its ``lower_bounds`` and ``upper_bounds`` from this grammar,
+                e.g. to build the input space of a DOE or a calibration, and an input
+                out of these bounds makes the execution fail. The discipline keeps its
+                own grammar and validates its inputs with it after the component, so the
+                file declares all the inputs of the discipline and only restricts them.
+                If empty, the component shares the input grammar of the discipline.
+
+        Raises:
+            ValueError: When the JSON grammar file is not a valid JSON schema, misses
+                an input of the discipline or does more than restrict its input grammar.
+        """  # ruff: ignore[undocumented-param]
         super().__init__(load_case)
 
         self._discipline = discipline
-        self.input_grammar = discipline.input_grammar
+        if input_grammar_file == "":
+            self.input_grammar = discipline.input_grammar
+        else:
+            grammar = read_json_grammar(input_grammar_file)
+            check_grammar_restriction(
+                to_json_grammar(discipline.input_grammar), grammar
+            )
+            for name in discipline.input_grammar.required_names:
+                grammar.required_names.add(name)
+            grammar.defaults.update(discipline.input_grammar.defaults)
+            self.input_grammar = grammar
         self.output_grammar = deepcopy(discipline.output_grammar)
         # The error code of a wrapped model is passed on as is.
         self._declare_error_code(self.output_grammar)

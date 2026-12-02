@@ -308,3 +308,43 @@ def test_material_relation_keeps_metadata_on_reload(tmp_wd):
     mat_rel.to_json(file_name="mat_rel.json")
     mat_rel_loaded = MaterialRelation.from_json("mat_rel.json")
     assert mat_rel_loaded.metadata.generic == mat_rel.metadata.generic
+
+
+@pytest.mark.parametrize("same_relation", [True, False])
+def test_material_duplicated_property_names(tmp_wd, same_relation):
+    """A property name used twice raises, in one relation or over two, also from a
+    JSON file."""
+    young = MaterialProperty(name="young_modulus", value=2.1e5)
+    duplicate = MaterialProperty(name="young_modulus", value=355.0)
+    nu = MaterialProperty(name="nu_p", value=0.3)
+    if same_relation:
+        relations = [
+            MaterialRelation(name="elastic", properties=[young, nu, duplicate])
+        ]
+    else:
+        relations = [
+            MaterialRelation(name="elastic", properties=[young, nu]),
+            MaterialRelation(name="plastic", properties=[duplicate]),
+        ]
+    match = (
+        r"The property names of the material Ta6v shall be unique over all its "
+        r"material relations; duplicated: \['young_modulus'\]\."
+    )
+    with pytest.raises(ValueError, match=match):
+        Material(name="Ta6v", material_relations=relations)
+
+    Material.model_construct(name="Ta6v", material_relations=relations).to_json(
+        file_name="material.json"
+    )
+    with pytest.raises(ValueError, match=match):
+        Material.from_json("material.json")
+
+
+def test_material_property_value_out_of_bounds():
+    """A material property value shall be within the bounds of the property."""
+    with pytest.raises(
+        ValueError,
+        match=r"The value 3\.0 of the material property E is out of its bounds "
+        r"\[0\.0, 2\.0\]\.",
+    ):
+        MaterialProperty(name="E", value=3.0, lower_bound=0.0, upper_bound=2.0)
