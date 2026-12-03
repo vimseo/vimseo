@@ -158,6 +158,37 @@ def test_plot_family():
     assert figures["scalar_outputs_vs_mesh_size"].layout.annotations[0].text == "force"
 
 
+def test_plot_family_along_a_string():
+    """A family along a string input, e.g. a solver, is plotted with categories."""
+    from vimseo.analysis_nodes.post_analysis_nodes.plot_parameters import Plot
+    from vimseo.analysis_nodes.post_analysis_nodes.plot_parameters import Trace
+    from vimseo.analysis_nodes.result_visualization import plot_family
+    from vimseo.utilities.curves import CurveSet
+
+    plot = Plot(x="x", traces=[Trace(y="y")])
+    curve_sets = [
+        {
+            "y_vs_x": CurveSet.from_data(
+                plot, {"x": array([0.0, 1.0]), "y": array([0.0, i])}
+            )
+        }
+        for i in (2.0, 1.0)
+    ]
+    figures = plot_family(
+        curve_sets,
+        ["code_aster", "umat_f2py"],
+        [{"force": 2.0}, {"force": 1.0}],
+        "solver",
+    )
+    assert [line.name for line in figures["curves_y_vs_x"].data] == [
+        "solver = code_aster",
+        "solver = umat_f2py",
+    ]
+    scatter = figures["scalar_outputs_vs_solver"].data[0]
+    assert list(scatter.x) == ["code_aster", "umat_f2py"]
+    assert scatter.mode == "markers"
+
+
 def test_flatten_figures():
     """Nested figures are flattened, and None are ignored."""
     figure = Figure()

@@ -137,7 +137,8 @@ def create_scalar_outputs_figure(
 
     Args:
         data: The values of the variables, shaped as ``(n_samples, size)``.
-        abscissa_name: The name of the scalar input.
+        abscissa_name: The name of the scalar input, numerical or categorical
+            (e.g. strings); the points of a categorical input are not joined.
         output_names: The names of the scalar outputs.
         title: The title of the figure.
         families: The indices of the samples of each family, bound to the label of
@@ -152,6 +153,8 @@ def create_scalar_outputs_figure(
     from plotly.subplots import make_subplots
 
     abscissa = data[abscissa_name][:, 0]
+    # A line between categories, e.g. the names of two solvers, would mean nothing.
+    mode = "lines+markers" if abscissa.dtype.kind in "iuf" else "markers"
     n_columns = min(N_COLUMNS, len(output_names))
     n_rows = ceil(len(output_names) / n_columns)
     fig = make_subplots(
@@ -170,7 +173,7 @@ def create_scalar_outputs_figure(
                 go.Scatter(
                     x=abscissa[order],
                     y=data[name][order, 0],
-                    mode="lines+markers",
+                    mode=mode,
                     line={"color": colors[len(colors) // 2]},
                     marker={"color": [colors[i] for i in order], "size": 9},
                     name=name,
@@ -189,7 +192,7 @@ def create_scalar_outputs_figure(
                     go.Scatter(
                         x=abscissa[samples],
                         y=data[name][samples, 0],
-                        mode="lines+markers",
+                        mode=mode,
                         line={"color": color},
                         marker={"color": color, "size": 9},
                         name=label,
