@@ -86,6 +86,17 @@ Install the `mlflow` extra too to explore an MLflow archive:
 
 ### Plugins
 
+The plugins of **VIMSEO** are:
+
+| Plugin | Description |
+|---|---|
+| vimseo-abaqus | A wrapper for the models based on the *Abaqus* FEA software, on which the other *Abaqus* plugins build. |
+| vimseo-composites | Advanced failure models of composite coupons. |
+| vimseo-airframe | *Abaqus* models of debonding (DCB and ENF tests), from the AIRFRAME project. |
+| vimseo-lattice | Advanced failure models of lattice coupons and structures. |
+| vimseo-ductile | Advanced failure models to study the ductility of aluminium. |
+| vimseo-advanced-methods | Advanced VV&UQ methods, e.g. metrics accounting for the finite number of tests. |
+
 `pip install vimseo` installs the latest release of **VIMSEO**. Its plugins are not
 necessarily released for it.
 
