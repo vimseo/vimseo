@@ -238,6 +238,25 @@ def test_tabs_of_a_single_model(grid_archive):
     assert ".ignoring('height').duplicates()" in app.code[-1].value
 
 
+def test_missing_model(grid_archive, monkeypatch):
+    """A model which cannot be reloaded is reported with how to declare it."""
+    from vimseo.results.collection import Families
+
+    def raise_import_error(self):
+        msg = "The model Missing is not available."
+        raise ImportError(msg)
+
+    monkeypatch.setattr(Families, "visualize", raise_import_error)
+    app = _open(grid_archive)
+    app.sidebar.multiselect(key="model_name").set_value(["BendingTestAnalytical"]).run()
+    app.selectbox(key="along").set_value("young_modulus").run()
+    app.multiselect(key="family_keys").set_value(["height=40.0"]).run()
+    assert not app.exception
+    assert "The model Missing is not available." in app.error[0].value
+    assert "--plugin-path" in app.error[0].value
+    assert not app.get("plotly_chart")
+
+
 def test_ignored_input_varying_in_a_family(grid_archive):
     """An ignored input varying in a family is reported, with its values."""
     model_results = open_model_results(directory_archive_root=grid_archive).filter(

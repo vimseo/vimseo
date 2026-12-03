@@ -81,6 +81,11 @@ The `dashboard` extra provides the command `dashboard_results`, whose pages are:
 - **Model Results**: the model results of an archive, refined by study, model,
   load case, status or query.
 
+The results are reloaded with their models. A model defined in a directory which is
+not an installed plugin is found by passing this directory, e.g.
+`dashboard_results --plugin-path path/to/models`; the other arguments are options of
+`streamlit run`, e.g. `--server.port 8502`.
+
 Install the `mlflow` extra too to explore an MLflow archive:
 `pip install "vimseo[dashboard,mlflow]"`.
 

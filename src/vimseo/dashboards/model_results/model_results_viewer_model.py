@@ -152,6 +152,23 @@ def get_input_names(summaries: DataFrame) -> list[str]:
     ]
 
 
+def explain_missing_model(error: ImportError) -> str:
+    """Explain how to make available the model of a result.
+
+    Args:
+        error: The error raised when a result is reloaded with its model.
+
+    Returns:
+        The message of the error, followed by how to declare the model.
+    """
+    return (
+        f"{error}\n\nThe results are reloaded with their models: if a model is "
+        "defined in a directory which is not an installed plugin, launch the "
+        "dashboard with `dashboard_results --plugin-path <directory>`, or set the "
+        "environment variable `GEMSEO_PATH` to this directory."
+    )
+
+
 def format_varying_inputs(varying_inputs: DataFrame) -> DataFrame:
     """Write the values of the varying inputs as text, to display them.
 
