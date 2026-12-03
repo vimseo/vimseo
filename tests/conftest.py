@@ -18,6 +18,7 @@ from __future__ import annotations
 import subprocess
 from pathlib import Path
 
+import matplotlib
 import numpy as np
 import pytest
 from openturns import RandomGenerator
@@ -32,6 +33,11 @@ from vimseo.utilities.pytest_conftest import (
 )
 
 # os.environ["VIMS_PROJECT_DIRECTORY"] = os.path.dirname(__file__)
+
+# A non GUI backend, as MPLBACKEND does in tox.ini, also when pytest is run directly:
+# Streamlit's AppTest runs a dashboard in a thread of its own, and a Tk figure created
+# there and garbage collected in the main thread aborts the process.
+matplotlib.use("Agg")
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent
 _baseline_untracked: set[str] = set()
