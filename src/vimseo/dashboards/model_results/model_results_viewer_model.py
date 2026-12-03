@@ -152,6 +152,26 @@ def get_input_names(summaries: DataFrame) -> list[str]:
     ]
 
 
+def format_varying_inputs(varying_inputs: DataFrame) -> DataFrame:
+    """Write the values of the varying inputs as text, to display them.
+
+    A column of lists mixing numbers and strings from one input to another
+    (e.g. ``[0.0, 30.0]`` then ``["code_aster", "umat_f2py"]``) cannot be converted
+    to Arrow, hence shown by Streamlit.
+
+    Args:
+        varying_inputs: The varying inputs, as ``ModelResults.varying_inputs()``.
+
+    Returns:
+        A copy whose column ``values`` holds the values separated by commas.
+    """
+    table = varying_inputs.copy()
+    table["values"] = table["values"].map(
+        lambda values: ", ".join(str(value) for value in values)
+    )
+    return table
+
+
 def summarize_families(families: Families) -> DataFrame:
     """Summarize the families of results, one row per family.
 

@@ -21,11 +21,17 @@ from pathlib import Path
 
 import pytest
 from numpy import array
+from pandas import DataFrame
+from pandas import Index
+from pyarrow import Table
 
 import vimseo.dashboards.main_dashboard as main_dashboard
 from vimseo.api import create_model
 from vimseo.api import open_model_results
 from vimseo.dashboards.model_results.model_results_viewer_model import build_query
+from vimseo.dashboards.model_results.model_results_viewer_model import (
+    format_varying_inputs,
+)
 from vimseo.dashboards.model_results.model_results_viewer_model import (
     get_ignored_variations,
 )
@@ -169,6 +175,19 @@ def test_families(grid_archive):
     selected = select_families(families, ["height=45.0"])
     assert [str(key) for key in selected] == ["height=45.0"]
     assert all(name.endswith("[height=45.0]") for name in selected.visualize())
+
+
+def test_format_varying_inputs():
+    """The values of inputs of different types are shown as text, which Arrow
+    converts."""
+    varying_inputs = DataFrame(
+        {"n_values": [2, 2], "values": [[0.0, 30.0], ["code_aster", "umat_f2py"]]},
+        index=Index(["ply_angle", "solver"], name="input"),
+    )
+    table = format_varying_inputs(varying_inputs)
+    assert table["values"].tolist() == ["0.0, 30.0", "code_aster, umat_f2py"]
+    assert varying_inputs["values"].iloc[0] == [0.0, 30.0]
+    Table.from_pandas(table)
 
 
 def test_get_input_names(grid_archive):

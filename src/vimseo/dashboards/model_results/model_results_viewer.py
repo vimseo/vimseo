@@ -32,6 +32,9 @@ from vimseo.dashboards.model_results.model_results_viewer_model import DEFAULT_C
 from vimseo.dashboards.model_results.model_results_viewer_model import METADATA_FILTERS
 from vimseo.dashboards.model_results.model_results_viewer_model import build_query
 from vimseo.dashboards.model_results.model_results_viewer_model import (
+    format_varying_inputs,
+)
+from vimseo.dashboards.model_results.model_results_viewer_model import (
     get_ignored_variations,
 )
 from vimseo.dashboards.model_results.model_results_viewer_model import get_input_names
@@ -195,7 +198,7 @@ def _show_varying_inputs(
     if varying_inputs.empty:
         st.info("No input varies.")
     else:
-        st.dataframe(varying_inputs, use_container_width=True)
+        st.dataframe(format_varying_inputs(varying_inputs), use_container_width=True)
     show_code("varying_inputs()")
 
 
