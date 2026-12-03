@@ -17,7 +17,6 @@
 
 from __future__ import annotations
 
-import getpass
 from copy import deepcopy
 from dataclasses import asdict
 from datetime import datetime
@@ -46,6 +45,7 @@ from vimseo.dashboards.visualisation.utils import inputs_in_columns
 from vimseo.dashboards.visualisation.utils import st_create_model
 from vimseo.io.space_io import SpaceAnalysisNodeFileIO
 from vimseo.utilities.list_utils import rotate_list
+from vimseo.utilities.user import get_user_name
 
 
 def space_dashboard():
@@ -279,7 +279,7 @@ def space_dashboard():
             )
 
     file_stem = (
-        f"SpaceAnalysisNodeResult_{getpass.getuser()}_"
+        f"SpaceAnalysisNodeResult_{get_user_name()}_"
         f"{datetime.now().strftime('%Y-%m-%d_T%H-%M-%S')}"
     )
     result = st.session_state.space_analysis_node.result
