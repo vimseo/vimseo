@@ -86,20 +86,17 @@ Install the `mlflow` extra too to explore an MLflow archive:
 
 ### Plugins
 
-`pip install vimseo` installs the latest release of **VIMSEO**. Its plugins, such as
-[vimseo-abaqus](https://forge-is.pf.irt-saintexupery.com/vims/vimseo-abaqus),
-are not necessarily released for it.
+`pip install vimseo` installs the latest release of **VIMSEO**. Its plugins are not
+necessarily released for it.
 
-The plugins are hosted on a private forge. To get
-access, ask sebastien.bocquet@irt-saintexupery.com or
-ludovic.barriere@irt-saintexupery.com.
+The plugins are hosted on a private forge. To get access, ask
+sebastien.bocquet@irt-saintexupery.com or ludovic.barriere@irt-saintexupery.com.
 
 To benefit from the latest developments, install **VIMSEO** from its branch `main`
 and the plugins from their branch `develop`:
 
 ```
 pip install "vimseo @ git+https://github.com/vimseo/vimseo.git@main"
-pip install git+https://forge-is.pf.irt-saintexupery.com/vims/vimseo-abaqus.git@develop
 ```
 
 ---
