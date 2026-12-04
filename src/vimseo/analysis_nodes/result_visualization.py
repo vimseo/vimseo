@@ -426,7 +426,7 @@ def flatten_numbers(mapping: Mapping[str, Any], prefix: str = "") -> dict[str, f
 
 def plot_family(
     curve_sets: Sequence[Mapping[str, CurveSet]],
-    along_values: Sequence[float],
+    along_values: Sequence[float | str],
     scalars: Sequence[Mapping[str, float]],
     along: str,
     title: str = "",
@@ -439,7 +439,8 @@ def plot_family(
     Args:
         curve_sets: The curve sets of each result, bound to the names of the figures.
             A figure is drawn when all the results have it.
-        along_values: The value of the varying input of each result.
+        along_values: The value of the varying input of each result, numbers or
+            strings (e.g. the name of a solver).
         scalars: The scalar outputs of each result, bound to their names.
         along: The name of the varying input.
         title: The title of the figure of the scalar outputs.
@@ -455,6 +456,7 @@ def plot_family(
     from vimseo.analysis_nodes.doe.doe_plots import superpose_curve_sets
 
     figures = {}
+    numerical = all(_get_number(value) is not None for value in along_values)
     scalar_names = [
         name
         for name in dict.fromkeys(name for values in scalars for name in values)
@@ -462,7 +464,12 @@ def plot_family(
         and all(_get_number(values.get(name)) is not None for values in scalars)
     ]
     if scalar_names:
-        data = {along: array([[value] for value in along_values], dtype=float)}
+        data = {
+            along: array(
+                [[value] for value in along_values],
+                dtype=float if numerical else object,
+            )
+        }
         for name in scalar_names:
             data[name] = array([[_get_number(values[name])] for values in scalars])
         figures[f"scalar_outputs_vs_{along}"] = create_scalar_outputs_figure(
@@ -474,7 +481,10 @@ def plot_family(
         for name in dict.fromkeys(name for sets in curve_sets for name in sets)
         if all(name in sets for sets in curve_sets)
     ]
-    labels = [f"{along} = {value:g}" for value in along_values]
+    labels = [
+        f"{along} = {value:g}" if numerical else f"{along} = {value}"
+        for value in along_values
+    ]
     figures.update(
         superpose_curve_sets(
             {name: [sets[name] for sets in curve_sets] for name in plot_names}, labels

@@ -21,11 +21,17 @@ from pathlib import Path
 
 import pytest
 from numpy import array
+from pandas import DataFrame
+from pandas import Index
+from pyarrow import Table
 
 import vimseo.dashboards.main_dashboard as main_dashboard
 from vimseo.api import create_model
 from vimseo.api import open_model_results
 from vimseo.dashboards.model_results.model_results_viewer_model import build_query
+from vimseo.dashboards.model_results.model_results_viewer_model import (
+    format_varying_inputs,
+)
 from vimseo.dashboards.model_results.model_results_viewer_model import (
     get_ignored_variations,
 )
@@ -171,6 +177,19 @@ def test_families(grid_archive):
     assert all(name.endswith("[height=45.0]") for name in selected.visualize())
 
 
+def test_format_varying_inputs():
+    """The values of inputs of different types are shown as text, which Arrow
+    converts."""
+    varying_inputs = DataFrame(
+        {"n_values": [2, 2], "values": [[0.0, 30.0], ["code_aster", "umat_f2py"]]},
+        index=Index(["ply_angle", "solver"], name="input"),
+    )
+    table = format_varying_inputs(varying_inputs)
+    assert table["values"].tolist() == ["0.0, 30.0", "code_aster, umat_f2py"]
+    assert varying_inputs["values"].iloc[0] == [0.0, 30.0]
+    Table.from_pandas(table)
+
+
 def test_get_input_names(grid_archive):
     """The names of the inputs are those of the columns without their prefix."""
     summaries = open_model_results(directory_archive_root=grid_archive).summaries
@@ -217,6 +236,25 @@ def test_tabs_of_a_single_model(grid_archive):
     assert not app.exception
     assert len(app.dataframe[-1].value) == 4
     assert ".ignoring('height').duplicates()" in app.code[-1].value
+
+
+def test_missing_model(grid_archive, monkeypatch):
+    """A model which cannot be reloaded is reported with how to declare it."""
+    from vimseo.results.collection import Families
+
+    def raise_import_error(self):
+        msg = "The model Missing is not available."
+        raise ImportError(msg)
+
+    monkeypatch.setattr(Families, "visualize", raise_import_error)
+    app = _open(grid_archive)
+    app.sidebar.multiselect(key="model_name").set_value(["BendingTestAnalytical"]).run()
+    app.selectbox(key="along").set_value("young_modulus").run()
+    app.multiselect(key="family_keys").set_value(["height=40.0"]).run()
+    assert not app.exception
+    assert "The model Missing is not available." in app.error[0].value
+    assert "--plugin-path" in app.error[0].value
+    assert not app.get("plotly_chart")
 
 
 def test_ignored_input_varying_in_a_family(grid_archive):

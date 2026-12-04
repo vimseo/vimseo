@@ -32,6 +32,12 @@ from vimseo.dashboards.model_results.model_results_viewer_model import DEFAULT_C
 from vimseo.dashboards.model_results.model_results_viewer_model import METADATA_FILTERS
 from vimseo.dashboards.model_results.model_results_viewer_model import build_query
 from vimseo.dashboards.model_results.model_results_viewer_model import (
+    explain_missing_model,
+)
+from vimseo.dashboards.model_results.model_results_viewer_model import (
+    format_varying_inputs,
+)
+from vimseo.dashboards.model_results.model_results_viewer_model import (
     get_ignored_variations,
 )
 from vimseo.dashboards.model_results.model_results_viewer_model import get_input_names
@@ -50,6 +56,9 @@ from vimseo.dashboards.model_results.model_results_viewer_model import to_python
 if TYPE_CHECKING:
     from collections.abc import Callable
 
+    from plotly.graph_objects import Figure
+
+    from vimseo.results.collection import Families
     from vimseo.results.collection import ModelResults
 
 
@@ -183,8 +192,17 @@ def _show_results(model_results: ModelResults) -> None:
         st.info("The curves are superposed for the results of a single model.")
         return
 
-    for name, figure in selected.visualize().items():
+    for name, figure in _visualize(selected).items():
         st.plotly_chart(figure, use_container_width=True, key=f"curves_{name}")
+
+
+def _visualize(results: ModelResults | Families) -> dict[str, Figure]:
+    """Return the figures of some results, or none if a model is not available."""
+    try:
+        return results.visualize()
+    except ImportError as error:
+        st.error(explain_missing_model(error))
+        return {}
 
 
 def _show_varying_inputs(
@@ -195,7 +213,7 @@ def _show_varying_inputs(
     if varying_inputs.empty:
         st.info("No input varies.")
     else:
-        st.dataframe(varying_inputs, use_container_width=True)
+        st.dataframe(format_varying_inputs(varying_inputs), use_container_width=True)
     show_code("varying_inputs()")
 
 
@@ -260,9 +278,9 @@ def _show_families(
             f"Some values of `{along}` are repeated in the families {repeated}: "
             "the curves join the results of different values of the ignored inputs."
         )
-    for name, figure in (
-        select_families(families, st.session_state.family_keys).visualize().items()
-    ):
+    for name, figure in _visualize(
+        select_families(families, st.session_state.family_keys)
+    ).items():
         st.plotly_chart(figure, use_container_width=True, key=f"family_{name}")
 
 

@@ -249,7 +249,8 @@ def get_dashboard_script(entry_point: EntryPoint) -> Path | None:
 
     calls = []
     with (
-        mock.patch.object(sys, "argv", list(sys.argv)),
+        # The command line of the command without arguments, not that of pytest.
+        mock.patch.object(sys, "argv", [entry_point.name]),
         mock.patch.object(
             runpy, "run_module", side_effect=lambda *_, **__: calls.append(sys.argv[:])
         ),

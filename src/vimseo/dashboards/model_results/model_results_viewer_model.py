@@ -152,6 +152,43 @@ def get_input_names(summaries: DataFrame) -> list[str]:
     ]
 
 
+def explain_missing_model(error: ImportError) -> str:
+    """Explain how to make available the model of a result.
+
+    Args:
+        error: The error raised when a result is reloaded with its model.
+
+    Returns:
+        The message of the error, followed by how to declare the model.
+    """
+    return (
+        f"{error}\n\nThe results are reloaded with their models: if a model is "
+        "defined in a directory which is not an installed plugin, launch the "
+        "dashboard with `dashboard_results --plugin-path <directory>`, or set the "
+        "environment variable `GEMSEO_PATH` to this directory."
+    )
+
+
+def format_varying_inputs(varying_inputs: DataFrame) -> DataFrame:
+    """Write the values of the varying inputs as text, to display them.
+
+    A column of lists mixing numbers and strings from one input to another
+    (e.g. ``[0.0, 30.0]`` then ``["code_aster", "umat_f2py"]``) cannot be converted
+    to Arrow, hence shown by Streamlit.
+
+    Args:
+        varying_inputs: The varying inputs, as ``ModelResults.varying_inputs()``.
+
+    Returns:
+        A copy whose column ``values`` holds the values separated by commas.
+    """
+    table = varying_inputs.copy()
+    table["values"] = table["values"].map(
+        lambda values: ", ".join(str(value) for value in values)
+    )
+    return table
+
+
 def summarize_families(families: Families) -> DataFrame:
     """Summarize the families of results, one row per family.
 
