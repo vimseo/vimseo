@@ -420,14 +420,9 @@ class FromCenterAndCov(SpaceBuilder):
         center_values = {} if center_values is None else center_values
 
         for name, center in center_values.items():
-            if lower_bounds is None or name not in lower_bounds:
-                lb = None
-            else:
-                lb = lower_bounds[name] or None
-            if upper_bounds is None or name not in upper_bounds:
-                ub = None
-            else:
-                ub = upper_bounds[name] or None
+            # A bound equal to 0.0 is kept: test the absence of a bound, not its value.
+            lb = None if lower_bounds is None else lower_bounds.get(name)
+            ub = None if upper_bounds is None else upper_bounds.get(name)
             full_options = self._compute_full_options(
                 center,
                 cov,
