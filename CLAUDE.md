@@ -94,7 +94,7 @@ constraints (Linux and Windows, Python 3.10 and 3.12), then creates the GitHub r
 The upload to PyPI stays manual (`tox -e dist-upload`). Users without internet access
 build their own bundle with
 [tools/offline_bundle/build_offline_bundle.py](tools/offline_bundle/build_offline_bundle.py)
-(README, section Offline installation).
+([docs/user_guide/offline_installation.md](docs/user_guide/offline_installation.md)).
 
 ## Architecture
 

@@ -19,9 +19,12 @@ Run it on a machine with internet access, with the OS, the processor architectur
 the Python version (major.minor) of the target machine: the bundle holds the wheels of
 VIMSEO, of its plugins and of all their dependencies, built for this platform::
 
-    python tools/offline_bundle/build_offline_bundle.py --extras mesh \
+    python tools/offline_bundle/build_offline_bundle.py --extras all \
         --constraints https://github.com/vimseo/vimseo/releases/download/X.Y.Z/constraints.txt \
         git+https://forge.example.com/vims/vimseo-plugin.git@X.Y.Z
+
+Without ``--extras``, the bundle holds the mandatory dependencies of VIMSEO only. See
+``docs/user_guide/offline_installation.md``.
 
 Copy the zip to the target machine, extract it and run ``python install.py`` (see the
 ``README.txt`` of the bundle). The target machine only needs a Python of the same
@@ -190,7 +193,8 @@ def main() -> None:
     parser.add_argument(
         "--extras",
         default="",
-        help="The extras of VIMSEO, separated by commas, e.g. mesh,mlflow.",
+        help="The extras of VIMSEO, separated by commas, e.g. mesh,mlflow or all; "
+        "by default none: the mandatory dependencies only.",
     )
     parser.add_argument(
         "--constraints",

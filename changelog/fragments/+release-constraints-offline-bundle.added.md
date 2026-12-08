@@ -12,4 +12,4 @@ tests of the release pass with, for every OS and every supported Python:
 `pip install "vimseo==X.Y.Z" -c <release URL>/constraints.txt` gives a reproducible
 environment. `tools/offline_bundle/build_offline_bundle.py` builds a bundle installing
 VIMSEO, its plugins and their dependencies on a machine without internet access (see
-the Offline installation section of the README).
+the Offline installation page of the user guide).

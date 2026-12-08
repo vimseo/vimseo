@@ -104,7 +104,7 @@ jobs:
 
           Drop \`[all]\` or pick the extras you need: the constraints apply to any of them.
           For a machine without internet access, see
-          [Offline installation](${base}/blob/${GITHUB_REF_NAME}/README.md#offline-installation).
+          [Offline installation](${base}/blob/${GITHUB_REF_NAME}/docs/user_guide/offline_installation.md).
 
           See the [changelog](${base}/blob/${GITHUB_REF_NAME}/CHANGELOG.md).
 
