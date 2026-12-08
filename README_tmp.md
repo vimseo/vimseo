@@ -81,6 +81,11 @@ The `dashboard` extra provides the command `dashboard_results`, whose pages are:
 - **Model Results**: the model results of an archive, refined by study, model,
   load case, status or query.
 
+The results are reloaded with their models. A model defined in a directory which is
+not an installed plugin is found by passing this directory, e.g.
+`dashboard_results --plugin-path path/to/models`; the other arguments are options of
+`streamlit run`, e.g. `--server.port 8502`.
+
 Install the `mlflow` extra too to explore an MLflow archive:
 `pip install "vimseo[dashboard,mlflow]"`.
 
@@ -109,6 +114,36 @@ and the plugins from their branch `develop`:
 ```
 pip install "vimseo @ git+https://github.com/vimseo/vimseo.git@main"
 ```
+
+### Tested dependency versions
+
+`pip install vimseo` takes the latest versions of the dependencies allowed by
+**VIMSEO**, which may be more recent than the ones it was tested with. Each
+[GitHub release](https://github.com/vimseo/vimseo/releases) publishes a
+`constraints.txt` with the dependency versions its tests pass with, for every OS and
+every supported Python. Use it to get a reproducible environment, with the mandatory
+dependencies only:
+
+```
+pip install "vimseo==X.Y.Z" -c https://github.com/vimseo/vimseo/releases/download/X.Y.Z/constraints.txt
+```
+
+or with every extra:
+
+```
+pip install "vimseo[all]==X.Y.Z" -c https://github.com/vimseo/vimseo/releases/download/X.Y.Z/constraints.txt
+```
+
+The constraints apply to any choice of extras, and also work through a package mirror
+(Artifactory, Nexus, ...).
+
+### Offline installation
+
+To install **VIMSEO** on a machine without internet access, build an installation
+bundle with `tools/offline_bundle/build_offline_bundle.py` on a machine with internet
+access, then install it on the target machine with the `install.py` it holds. The
+bundle takes the tested dependency versions by itself. See
+[Offline installation](user_guide/offline_installation/).
 
 ---
 **NOTE**
@@ -158,8 +193,7 @@ stakeholders, **VIMSEO** is the perfect companion to set up simulation-driven de
 [GEMSEO](https://gemseo.readthedocs.io/en/stable/index.html). Since **VIMSEO** models derive
 from GEMSEO Disciplines, they can be readily use in MDO scenarios.
 **VIMSEO** model wrapper is particularly relevant for models based on Finite-Element Analysis (FEA)
-and in general any model using mesh discretisation. A wrapper specific to models based on
-*Abaqus* FEA software is available.
+and in general any model using mesh discretisation.
 
 - A wrapper for analysis methods: standard analysis methods are already integrated
 to run VV&UQ workflows (see figure below), namely _code and solution verification_, _uncertainty quantification_,
@@ -296,8 +330,8 @@ to which the path to the workflow ``JSON`` file is passed:
 ```
 workflow_executor.exe C:\\Users\\john.doe\\Downloads\\john.doe_2025-10-03_T10-01-04_Workflow.json
 Workflow results: {'model1': BendingTestAnalytical
-   Inputs: height, imposed_dplt, length, nu_p, relative_support_location, width, young_modulus
-   Outputs: cpu_time, date, description, directory_archive_job, directory_archive_root, directory_scratch_job, directory_scratch_root, dplt, dplt_at_force_location, dplt_grid, error_code, job_name, load_case, location_max_dplt, machine, maximum_dplt, model, moment, moment_grid, n_cpus, persistent_result_files, reaction_forces, user, vims_git_version, 'space1': Parameter space:
+   Inputs: height, imposed_displacement, length, nu_p, relative_support_location, width, young_modulus
+   Outputs: cpu_time, date, description, directory_archive_job, directory_archive_root, directory_scratch_job, directory_scratch_root, deflection_profile, deflection_at_load_point, position_profile_for_deflection, error_code, job_name, load_case, location_max_deflection, machine, maximum_deflection, model, moment_profile, position_profile_for_moment, n_cpus, persistent_result_files, reaction_forces, user, vims_git_version, 'space1': Parameter space:
 +--------+-------------+-------------------+-------------+-------+--------------------------------------------------+--------------------+
 | Name   | Lower bound |       Value       | Upper bound | Type  |               Initial distribution               | Transformation(x)= |
 +--------+-------------+-------------------+-------------+-------+--------------------------------------------------+--------------------+
