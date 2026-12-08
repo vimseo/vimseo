@@ -52,6 +52,11 @@ This is where **VIMSEO** comes into play.
 
 Install the latest version with `pip install vimseo`.
 
+> In case of error, e.g. after the release of a new version of a dependency, see
+> [Tested dependency versions](https://vimseo.github.io/vimseo/latest/user_guide/tested_dependency_versions/)
+> to reinstall **VIMSEO** with exactly the dependency versions its release was tested
+> with.
+
 See [pip](https://pip.pypa.io/en/stable/getting-started/) for more information.
 
 This installs the mandatory dependencies only: everything needed to build a model,
@@ -114,28 +119,6 @@ and the plugins from their branch `develop`:
 ```
 pip install "vimseo @ git+https://github.com/vimseo/vimseo.git@main"
 ```
-
-### Tested dependency versions
-
-`pip install vimseo` takes the latest versions of the dependencies allowed by
-**VIMSEO**, which may be more recent than the ones it was tested with. Each
-[GitHub release](https://github.com/vimseo/vimseo/releases) publishes a
-`constraints.txt` with the dependency versions its tests pass with, for every OS and
-every supported Python. Use it to get a reproducible environment, with the mandatory
-dependencies only:
-
-```
-pip install "vimseo==X.Y.Z" -c https://github.com/vimseo/vimseo/releases/download/X.Y.Z/constraints.txt
-```
-
-or with every extra:
-
-```
-pip install "vimseo[all]==X.Y.Z" -c https://github.com/vimseo/vimseo/releases/download/X.Y.Z/constraints.txt
-```
-
-The constraints apply to any choice of extras, and also work through a package mirror
-(Artifactory, Nexus, ...).
 
 ### Offline installation
 
