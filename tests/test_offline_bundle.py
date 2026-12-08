@@ -26,6 +26,7 @@ from pathlib import Path
 import pytest
 
 TOOLS = Path(__file__).resolve().parents[1] / "tools" / "offline_bundle"
+RELEASES = "https://github.com/vimseo/vimseo/releases/download"
 
 
 def load(name: str):
@@ -77,6 +78,21 @@ def test_root_requirements(build, extras, expected_vimseo):
         expected_vimseo,
         "vimseo-abaqus==1.0.0",
     ])
+
+
+@pytest.mark.fast
+@pytest.mark.parametrize(
+    ("version", "expected"),
+    [
+        ("0.2.0", f"{RELEASES}/0.2.0/constraints.txt"),
+        ("0.2.0rc1", f"{RELEASES}/0.2.0rc1/constraints.txt"),
+        ("0.1.8.dev84+g607ed4b21", None),
+        ("0.2.0+local", None),
+    ],
+)
+def test_release_constraints(build, version, expected):
+    """A release has published constraints, a development version has none."""
+    assert build.release_constraints(version) == expected
 
 
 @pytest.mark.fast

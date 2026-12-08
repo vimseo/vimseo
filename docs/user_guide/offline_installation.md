@@ -9,9 +9,13 @@
 
 # Offline installation
 
-To install **VIMSEO** on a machine without internet access, build an installation
-bundle on a machine with internet access, copy it to the target machine and install it
-there.
+To install **VIMSEO** on a machine without internet access, use the two scripts of
+[tools/offline_bundle](https://github.com/vimseo/vimseo/tree/main/tools/offline_bundle):
+
+1. `build_offline_bundle.py` builds, on a machine with internet access, a bundle
+   holding **VIMSEO**, its plugins and all their dependencies, at the versions the
+   release is tested with;
+2. `install.py`, copied into the bundle, installs it on the target machine.
 
 ## Build the bundle
 
@@ -24,21 +28,16 @@ Without option, the bundle holds the mandatory dependencies only, as
 `pip install vimseo`:
 
 ```
-python tools/offline_bundle/build_offline_bundle.py \
-    --constraints https://github.com/vimseo/vimseo/releases/download/X.Y.Z/constraints.txt
+python tools/offline_bundle/build_offline_bundle.py
 ```
 
 With every extra, as `pip install "vimseo[all]"`:
 
 ```
-python tools/offline_bundle/build_offline_bundle.py --extras all \
-    --constraints https://github.com/vimseo/vimseo/releases/download/X.Y.Z/constraints.txt
+python tools/offline_bundle/build_offline_bundle.py --extras all
 ```
 
 `--extras` also takes a selection of extras separated by commas, e.g. `mesh,mlflow`.
-`--constraints` makes the bundle hold the dependency versions the release is tested
-with (see the section *Tested dependency versions* of the README); without it, pip
-takes the latest versions allowed by **VIMSEO**.
 
 The plugins are bundled by passing them as arguments, as pip requirements (a name, a
 path or a git URL), e.g.
@@ -49,10 +48,17 @@ dependencies, checks that they install offline in a new virtual environment, and
 them in `dist/vimseo-X.Y.Z-offline-<platform>-py<version>.zip`. Count a few hundred MB
 for the mandatory dependencies, and about 1 GB with every extra.
 
+The dependency versions are taken from the `constraints.txt` of the GitHub release
+`X.Y.Z`, which holds the versions the tests of the release pass with: there is nothing
+to download by hand. From a clone which is not at a release tag, the script warns that
+it takes the latest versions allowed by **VIMSEO**.
+
 Its other options are:
 
 | Option | Effect |
 | --- | --- |
+| `--constraints` | Another pip constraints file or URL than the one of the release |
+| `--no-constraints` | Take the latest dependency versions allowed by **VIMSEO**, instead of the tested ones |
 | `--vimseo` | The **VIMSEO** to bundle, as a pip requirement, e.g. `vimseo==X.Y.Z`; by default the clone holding the script |
 | `--output` | The folder of the bundle; by default `dist` |
 | `--no-check` | Skip the offline installation check |
@@ -77,9 +83,7 @@ To run the tests of **VIMSEO** on the target machine, bundle the test tools with
 by passing them as arguments like plugins:
 
 ```
-python tools/offline_bundle/build_offline_bundle.py \
-    --constraints https://github.com/vimseo/vimseo/releases/download/X.Y.Z/constraints.txt \
-    pytest pytest-xdist
+python tools/offline_bundle/build_offline_bundle.py pytest pytest-xdist
 ```
 
 Copy also the clone of the repository at the release tag to the target machine. Once

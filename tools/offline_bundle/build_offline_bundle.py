@@ -20,10 +20,11 @@ the Python version (major.minor) of the target machine: the bundle holds the whe
 VIMSEO, of its plugins and of all their dependencies, built for this platform::
 
     python tools/offline_bundle/build_offline_bundle.py --extras all \
-        --constraints https://github.com/vimseo/vimseo/releases/download/X.Y.Z/constraints.txt \
         git+https://forge.example.com/vims/vimseo-plugin.git@X.Y.Z
 
-Without ``--extras``, the bundle holds the mandatory dependencies of VIMSEO only. See
+Without ``--extras``, the bundle holds the mandatory dependencies of VIMSEO only. The
+dependency versions are the ones the release of VIMSEO is tested with, from the
+``constraints.txt`` of its GitHub release. See
 ``docs/user_guide/offline_installation.md``.
 
 Copy the zip to the target machine, extract it and run ``python install.py`` (see the
@@ -35,17 +36,23 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import shutil
 import subprocess
 import sys
 import sysconfig
 import tempfile
+import urllib.error
+import urllib.request
 from datetime import datetime
 from datetime import timezone
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
+RELEASES = "https://github.com/vimseo/vimseo/releases/download"
+# A final release or a pre-release (0.2.0, 0.2.0rc1), not a development version.
+RELEASE_VERSION = re.compile(r"\d+(\.\d+)*((a|b|rc)\d+)?")
 
 README = """\
 Offline installation bundle of vimseo {vimseo}
@@ -97,6 +104,32 @@ def root_requirements(wheels: list[Path], extras: list[str]) -> list[str]:
     return requirements
 
 
+def release_constraints(version: str) -> str | None:
+    """The URL of the ``constraints.txt`` of the VIMSEO release ``version``.
+
+    ``None`` for a development version, e.g. ``0.1.8.dev84+g607ed4b21``: no release
+    publishes its tested dependency versions.
+    """
+    if RELEASE_VERSION.fullmatch(version) is None:
+        return None
+    return f"{RELEASES}/{version}/constraints.txt"
+
+
+def check_url(url: str) -> None:
+    """Exit with an explicit message if ``url`` cannot be downloaded."""
+    try:
+        with urllib.request.urlopen(
+            urllib.request.Request(url, method="HEAD"), timeout=60
+        ):
+            pass
+    except urllib.error.URLError as error:
+        msg = (
+            f"Cannot download {url} ({error}). Pass --constraints FILE_OR_URL, or "
+            "--no-constraints to take the latest dependency versions allowed by VIMSEO."
+        )
+        raise SystemExit(msg) from None
+
+
 def build_roots(specs: list[str], folder: Path) -> list[Path]:
     """Build the wheels of VIMSEO and of the plugins, without their dependencies."""
     pip("wheel", "--no-deps", "--wheel-dir", str(folder), *specs)
@@ -123,14 +156,28 @@ def build(
     constraints: str | None,
     output: Path,
     check: bool,
+    use_release_constraints: bool = True,
 ) -> Path:
-    """Build the bundle folder in ``output`` and return its path."""
+    """Build the bundle folder in ``output`` and return its path.
+
+    Without ``constraints``, the ``constraints.txt`` of the VIMSEO release is used,
+    unless ``use_release_constraints`` is false.
+    """
     python = f"{sys.version_info.major}.{sys.version_info.minor}"
     platform = sysconfig.get_platform()
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
         roots = build_roots([vimseo, *plugins], work / "roots")
         version = dict(map(name_and_version, roots))["vimseo"]
+        if constraints is None and use_release_constraints:
+            constraints = release_constraints(version)
+            if constraints is None:
+                print(
+                    f"VIMSEO {version} is not a release: the dependency versions are "
+                    "the latest ones allowed by VIMSEO, not tested ones."
+                )
+            else:
+                check_url(constraints)
         name = f"vimseo-{version}-offline-{platform}-py{python.replace('.', '')}"
         bundle = output / name
         if bundle.exists():
@@ -198,8 +245,15 @@ def main() -> None:
     )
     parser.add_argument(
         "--constraints",
-        help="A pip constraints file or URL, e.g. the constraints.txt of a release, "
-        "to bundle the dependency versions VIMSEO is tested with.",
+        help="A pip constraints file or URL; by default the constraints.txt of the "
+        "GitHub release of the bundled VIMSEO, holding the dependency versions it is "
+        "tested with.",
+    )
+    parser.add_argument(
+        "--no-constraints",
+        action="store_true",
+        help="Take the latest dependency versions allowed by VIMSEO, "
+        "instead of the tested ones.",
     )
     parser.add_argument("--output", type=Path, default=ROOT / "dist")
     parser.add_argument(
@@ -218,6 +272,7 @@ def main() -> None:
         args.constraints,
         args.output.resolve(),
         not args.no_check,
+        not args.no_constraints,
     )
     if not args.no_zip:
         bundle = Path(

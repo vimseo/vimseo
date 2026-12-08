@@ -140,7 +140,9 @@ The constraints apply to any choice of extras, and also work through a package m
 ### Offline installation
 
 To install **VIMSEO** on a machine without internet access, build an installation
-bundle on a machine with internet access, then install it on the target machine: see
+bundle with `tools/offline_bundle/build_offline_bundle.py` on a machine with internet
+access, then install it on the target machine with the `install.py` it holds. The
+bundle takes the tested dependency versions by itself. See
 [Offline installation](https://vimseo.github.io/vimseo/latest/user_guide/offline_installation/).
 
 ---
