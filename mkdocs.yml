@@ -95,6 +95,8 @@ nav:
   - Licenses: licenses.md
 - User Guide:
   - Installation for developers: user_guide/developer_information.md
+  - Tested dependency versions: user_guide/tested_dependency_versions.md
+  - Offline installation: user_guide/offline_installation.md
   - Information for maintainers: user_guide/maintainer_information.md
   - Command line interface: user_guide/cli.md
 - How-to guides:

@@ -52,6 +52,11 @@ This is where **VIMSEO** comes into play.
 
 Install the latest version with `pip install vimseo`.
 
+> In case of error, e.g. after the release of a new version of a dependency, see
+> [Tested dependency versions](https://vimseo.github.io/vimseo/latest/user_guide/tested_dependency_versions/)
+> to reinstall **VIMSEO** with exactly the dependency versions its release was tested
+> with.
+
 See [pip](https://pip.pypa.io/en/stable/getting-started/) for more information.
 
 This installs the mandatory dependencies only: everything needed to build a model,
@@ -114,6 +119,14 @@ and the plugins from their branch `develop`:
 ```
 pip install "vimseo @ git+https://github.com/vimseo/vimseo.git@main"
 ```
+
+### Offline installation
+
+To install **VIMSEO** on a machine without internet access, build an installation
+bundle with `tools/offline_bundle/build_offline_bundle.py` on a machine with internet
+access, then install it on the target machine with the `install.py` it holds. The
+bundle takes the tested dependency versions by itself. See
+[Offline installation](https://vimseo.github.io/vimseo/latest/user_guide/offline_installation/).
 
 ---
 **NOTE**
