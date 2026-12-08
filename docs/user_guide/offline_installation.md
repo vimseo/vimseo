@@ -83,13 +83,24 @@ python tools/offline_bundle/build_offline_bundle.py \
 ```
 
 Copy also the clone of the repository at the release tag to the target machine. Once
-the bundle installed, in the activated environment, from the root of the clone:
+the bundle installed, in the activated environment, from the root of the clone, on
+Windows (PowerShell):
 
 ```
-python -m pytest tests -m "not slow and not very_slow" -n auto -p no:cacheprovider -q
+$env:MPLBACKEND = "AGG"
+python -m pytest tests -m "not slow and not very_slow" -n auto -p no:cacheprovider -q --basetemp=C:\t
+```
+
+and on Linux:
+
+```
+MPLBACKEND=AGG python -m pytest tests -m "not slow and not very_slow" -n auto -p no:cacheprovider -q
 ```
 
 The tests run against the installed **VIMSEO**, not against the sources of the clone.
+`MPLBACKEND=AGG` makes matplotlib draw the figures without opening any window,
 `-m "not slow and not very_slow"` selects the fast tests, `-n auto` runs them on every
-core and `-p no:cacheprovider` writes no pytest cache in the clone. The tests of an
-extra are skipped when the extra is not in the bundle.
+core and `-p no:cacheprovider` writes no pytest cache in the clone. On Windows,
+`--basetemp=C:\t` puts the temporary folders of the tests at a short path, as the
+deep folders the tests write would exceed the Windows path length limit. The tests of
+an extra are skipped when the extra is not in the bundle.
