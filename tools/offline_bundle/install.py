@@ -71,7 +71,9 @@ def ensure_pip() -> None:
     """Install pip with ``ensurepip`` if this Python has none, or exit explaining why."""
     if importlib.util.find_spec("pip") is not None:
         return
-    print(f"pip is missing from {sys.prefix}: installing it with ensurepip.")
+    print(
+        f"pip is missing from {sys.prefix}: installing it with ensurepip.", flush=True
+    )
     result = subprocess.run(
         [sys.executable, "-m", "ensurepip", "--default-pip"], check=False
     )
@@ -91,7 +93,7 @@ def main() -> None:
     if problems:
         sys.exit("\n".join([*problems, "Build a bundle for this machine."]))
     if sys.prefix == sys.base_prefix:
-        print(f"Not in a virtual environment: installing into {sys.prefix}")
+        print(f"Not in a virtual environment: installing into {sys.prefix}", flush=True)
     ensure_pip()
     command = [
         sys.executable,

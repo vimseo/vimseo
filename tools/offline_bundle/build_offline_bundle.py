@@ -208,7 +208,8 @@ def build(
             if constraints is None:
                 print(
                     f"VIMSEO {version} is not a release: the dependency versions are "
-                    "the latest ones allowed by VIMSEO, not tested ones."
+                    "the latest ones allowed by VIMSEO, not tested ones.",
+                    flush=True,
                 )
         name = f"vimseo-{version}-offline-{platform}-py{python.replace('.', '')}"
         bundle = output / name
