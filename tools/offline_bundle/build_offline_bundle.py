@@ -35,6 +35,7 @@ version; this script and ``install.py`` only use the standard library and pip.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import re
 import shutil
@@ -61,16 +62,25 @@ Built for Python {python} on {platform}, on {created}.
 Extras: {extras}
 Plugins: {plugins}
 Dependency constraints: {constraints}
+(SHA-256 {constraints_sha256}, copied in constraints.txt)
 
-On the target machine, with Python {python}, from this folder:
+This file and install.py are in the folder {folder}.
+Extracting the zip with the Windows Explorer nests this folder in another one
+of the same name: install.py is then in {folder}\\{folder}.
+
+On the target machine, with Python {python}, in the folder holding install.py:
 
     python -m venv env
     env\\Scripts\\activate          (Windows)
     source env/bin/activate        (Linux, macOS)
     python install.py
 
-install.py refuses another Python version or platform, then installs the
-wheels of the folder "wheels" with pip, without accessing any package index.
+install.py can also be run from any other folder, with its path:
+python path/to/{folder}/install.py
+
+install.py refuses another Python version or platform, installs pip with
+ensurepip if the environment has none (e.g. created by uv venv), then installs
+the wheels of the folder "wheels" with pip, without accessing any package index.
 """
 
 
@@ -115,19 +125,36 @@ def release_constraints(version: str) -> str | None:
     return f"{RELEASES}/{version}/constraints.txt"
 
 
-def check_url(url: str) -> None:
-    """Exit with an explicit message if ``url`` cannot be downloaded."""
-    try:
-        with urllib.request.urlopen(
-            urllib.request.Request(url, method="HEAD"), timeout=60
-        ):
-            pass
-    except urllib.error.URLError as error:
-        msg = (
-            f"Cannot download {url} ({error}). Pass --constraints FILE_OR_URL, or "
-            "--no-constraints to take the latest dependency versions allowed by VIMSEO."
-        )
-        raise SystemExit(msg) from None
+def fetch_constraints(source: str, destination: Path) -> dict[str, str]:
+    """Copy the constraints ``source``, a file or an http(s) URL, to ``destination``.
+
+    Return the fields of ``bundle.json`` tracing them: their origin, the URL or the
+    absolute path of the file, and the SHA-256 of their content.
+    """
+    hint = (
+        "Pass --constraints FILE_OR_URL, or --no-constraints to take the latest "
+        "dependency versions allowed by VIMSEO."
+    )
+    if source.startswith(("http://", "https://")):
+        try:
+            with urllib.request.urlopen(source, timeout=60) as response:
+                content = response.read()
+        except urllib.error.URLError as error:
+            msg = f"Cannot download {source} ({error}). {hint}"
+            raise SystemExit(msg) from None
+        origin = source
+    else:
+        path = Path(source).resolve()
+        if not path.is_file():
+            msg = f"No constraints file {path}. {hint}"
+            raise SystemExit(msg)
+        content = path.read_bytes()
+        origin = str(path)
+    destination.write_bytes(content)
+    return {
+        "constraints": origin,
+        "constraints_sha256": hashlib.sha256(content).hexdigest(),
+    }
 
 
 def build_roots(specs: list[str], folder: Path) -> list[Path]:
@@ -141,12 +168,19 @@ def build_roots(specs: list[str], folder: Path) -> list[Path]:
 
 
 def check_bundle(bundle: Path, work: Path) -> None:
-    """Install the bundle offline in a new virtual environment, as on the target."""
+    """Install the bundle offline in a new virtual environment, as on the target.
+
+    Then check that VIMSEO imports and that ``pip check`` finds every requirement of
+    the installed packages satisfied.
+    """
     env = work / "check-env"
     subprocess.run([sys.executable, "-m", "venv", str(env)], check=True)
     python = env / ("Scripts/python.exe" if sys.platform == "win32" else "bin/python")
     subprocess.run([str(python), str(bundle / "install.py")], check=True)
     subprocess.run([str(python), "-c", "import vimseo"], check=True)
+    subprocess.run(
+        [str(python), "-m", "pip", "check", "--disable-pip-version-check"], check=True
+    )
 
 
 def build(
@@ -176,8 +210,6 @@ def build(
                     f"VIMSEO {version} is not a release: the dependency versions are "
                     "the latest ones allowed by VIMSEO, not tested ones."
                 )
-            else:
-                check_url(constraints)
         name = f"vimseo-{version}-offline-{platform}-py{python.replace('.', '')}"
         bundle = output / name
         if bundle.exists():
@@ -190,7 +222,11 @@ def build(
         (bundle / "requirements.txt").write_text(
             "\n".join(requirements) + "\n", encoding="utf-8"
         )
-        options = ["--constraint", constraints] if constraints else []
+        traced = {"constraints": "none", "constraints_sha256": "none"}
+        options = []
+        if constraints:
+            traced = fetch_constraints(constraints, bundle / "constraints.txt")
+            options = ["--constraint", str(bundle / "constraints.txt")]
         pip(
             "wheel",
             "--wheel-dir",
@@ -209,12 +245,14 @@ def build(
             "created": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
             "extras": ", ".join(extras) or "none",
             "plugins": ", ".join(plugin_requirements) or "none",
-            "constraints": constraints or "none",
+            **traced,
         }
         (bundle / "bundle.json").write_text(
             json.dumps(info, indent=2) + "\n", encoding="utf-8"
         )
-        (bundle / "README.txt").write_text(README.format(**info), encoding="utf-8")
+        (bundle / "README.txt").write_text(
+            README.format(**info, folder=name), encoding="utf-8"
+        )
         if check:
             check_bundle(bundle, work)
     return bundle

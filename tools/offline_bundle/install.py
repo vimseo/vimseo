@@ -22,14 +22,17 @@ environment::
     env\Scripts\activate         (Windows; on Linux: source env/bin/activate)
     python install.py
 
-The other arguments are passed to ``pip install``, e.g. ``--upgrade``.
+It finds the wheels next to it, so it can also be run from another folder, with its
+path. The other arguments are passed to ``pip install``, e.g. ``--upgrade``.
 
 This file is copied into the bundle by ``build_offline_bundle.py``; it only uses the
-standard library and pip, which every Python ships.
+standard library and pip. An environment without pip, e.g. one created by ``uv venv``,
+gets it from ``ensurepip``, which ships it with Python and works offline.
 """
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import subprocess
 import sys
@@ -64,6 +67,22 @@ def check_target(bundle: dict[str, str], python: str, platform: str) -> list[str
     return problems
 
 
+def ensure_pip() -> None:
+    """Install pip with ``ensurepip`` if this Python has none, or exit explaining why."""
+    if importlib.util.find_spec("pip") is not None:
+        return
+    print(f"pip is missing from {sys.prefix}: installing it with ensurepip.")
+    result = subprocess.run(
+        [sys.executable, "-m", "ensurepip", "--default-pip"], check=False
+    )
+    if result.returncode:
+        sys.exit(
+            "pip is missing and ensurepip could not install it. Create the "
+            "environment with 'python -m venv env', or with 'uv venv --seed env', "
+            "which both install pip."
+        )
+
+
 def main() -> None:
     """Check that the bundle suits this Python, then install it with pip."""
     bundle = json.loads((HERE / "bundle.json").read_text(encoding="utf-8"))
@@ -73,6 +92,7 @@ def main() -> None:
         sys.exit("\n".join([*problems, "Build a bundle for this machine."]))
     if sys.prefix == sys.base_prefix:
         print(f"Not in a virtual environment: installing into {sys.prefix}")
+    ensure_pip()
     command = [
         sys.executable,
         "-m",

@@ -44,14 +44,20 @@ path or a git URL), e.g.
 `git+https://forge-is.pf.irt-saintexupery.com/vims/vimseo-abaqus.git@<tag>`.
 
 The script builds the wheels of **VIMSEO**, of the plugins and of all their
-dependencies, checks that they install offline in a new virtual environment, and zips
-them in `dist/vimseo-X.Y.Z-offline-<platform>-py<version>.zip`. Count a few hundred MB
-for the mandatory dependencies, and about 1 GB with every extra.
+dependencies, and checks that they install offline in a new virtual environment: there
+**VIMSEO** must import and `pip check` must find the requirements of every installed
+package satisfied. It then zips them in
+`dist/vimseo-X.Y.Z-offline-<platform>-py<version>.zip`. Count a few hundred MB for the
+mandatory dependencies, and about 1 GB with every extra.
 
 The dependency versions are taken from the `constraints.txt` of the GitHub release
 `X.Y.Z`, which holds the versions the tests of the release pass with: there is nothing
 to download by hand. From a clone which is not at a release tag, the script warns that
 it takes the latest versions allowed by **VIMSEO**.
+
+The constraints are copied in the bundle, and its `bundle.json` records their origin
+(the URL, or the absolute path of the file) and their SHA-256, together with the
+versions of **VIMSEO** and of Python, the platform, the extras and the plugins.
 
 Its other options are:
 
@@ -66,7 +72,12 @@ Its other options are:
 
 ## Install the bundle
 
-Copy the zip to the target machine, extract it and, in the extracted folder:
+Copy the zip to the target machine and extract it. The zip holds a single folder,
+`vimseo-X.Y.Z-offline-<platform>-py<version>`, which contains `install.py`. The
+Windows Explorer (*Extract All*) extracts it into a new folder of the same name, so
+`install.py` ends up in `vimseo-…-py<version>\vimseo-…-py<version>\install.py`.
+
+Go to **the folder holding `install.py`**, then:
 
 ```
 python -m venv env
@@ -74,8 +85,14 @@ env\Scripts\activate          (Windows; on Linux: source env/bin/activate)
 python install.py
 ```
 
+`install.py` finds the wheels next to it: it can also be run from any other folder,
+with its path, e.g. `python C:\bundles\vimseo-…-py312\vimseo-…-py312\install.py`.
+
 `install.py` refuses a Python version or a platform other than the ones of the bundle,
-then installs it with pip without accessing any package index.
+then installs it with pip without accessing any package index. An environment created
+by `uv venv` has no pip: `install.py` then installs it with `ensurepip`, which ships it
+with Python and works offline. If `ensurepip` is missing too (some Linux distributions
+remove it), create the environment with `python -m venv` or `uv venv --seed`.
 
 ## Check the installation
 

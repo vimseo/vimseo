@@ -20,6 +20,7 @@ Building a bundle downloads hundreds of MB; ``tools/offline_bundle/`` is run by 
 
 from __future__ import annotations
 
+import hashlib
 import importlib.util
 from pathlib import Path
 
@@ -93,6 +94,58 @@ def test_root_requirements(build, extras, expected_vimseo):
 def test_release_constraints(build, version, expected):
     """A release has published constraints, a development version has none."""
     assert build.release_constraints(version) == expected
+
+
+@pytest.mark.fast
+def test_fetch_constraints_from_a_file(build, tmp_path, monkeypatch):
+    """A local file is copied, traced by its absolute path and its SHA-256."""
+    (tmp_path / "constraints.txt").write_bytes(b"numpy==2.2.6\n")
+    monkeypatch.chdir(tmp_path)
+    destination = tmp_path / "bundle.txt"
+    traced = build.fetch_constraints("constraints.txt", destination)
+    assert destination.read_bytes() == b"numpy==2.2.6\n"
+    assert traced == {
+        "constraints": str(tmp_path / "constraints.txt"),
+        "constraints_sha256": hashlib.sha256(b"numpy==2.2.6\n").hexdigest(),
+    }
+
+
+@pytest.mark.fast
+def test_fetch_constraints_missing_file(build, tmp_path):
+    with pytest.raises(SystemExit, match="--no-constraints"):
+        build.fetch_constraints(str(tmp_path / "missing.txt"), tmp_path / "out.txt")
+
+
+@pytest.mark.fast
+def test_ensure_pip_with_pip(install, monkeypatch):
+    """Nothing is run when pip is there."""
+
+    def fail(*args, **kwargs):
+        raise AssertionError
+
+    monkeypatch.setattr(install.importlib.util, "find_spec", lambda name: object())
+    monkeypatch.setattr(install.subprocess, "run", fail)
+    install.ensure_pip()
+
+
+@pytest.mark.fast
+@pytest.mark.parametrize(("returncode", "exits"), [(0, False), (1, True)])
+def test_ensure_pip_without_pip(install, monkeypatch, returncode, exits):
+    """Without pip, ensurepip installs it, or the script exits explaining how."""
+    commands = []
+
+    def run(command, check):
+        commands.append(command)
+        return install.subprocess.CompletedProcess(command, returncode)
+
+    monkeypatch.setattr(install.importlib.util, "find_spec", lambda name: None)
+    monkeypatch.setattr(install.subprocess, "run", run)
+    if exits:
+        with pytest.raises(SystemExit, match="uv venv --seed"):
+            install.ensure_pip()
+    else:
+        install.ensure_pip()
+    assert commands == [[install.sys.executable, "-m", "ensurepip", "--default-pip"]]
 
 
 @pytest.mark.fast
