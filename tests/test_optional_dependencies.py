@@ -34,7 +34,11 @@ import importlib.util
 from pathlib import Path
 
 import pytest
-import tomllib
+
+try:
+    import tomllib
+except ModuleNotFoundError:  # Python 3.10
+    tomllib = None
 
 from vimseo.analysis_nodes.analysis_nodes_factory import AnalysisNodesFactory
 from vimseo.core.components.component_factory import ComponentFactory
@@ -214,8 +218,9 @@ def test_unknown_archive_manager_is_rejected():
 def test_declared_extras_match_the_documented_ones():
     """Check that EXTRA_TO_DISTRIBUTIONS stays in sync with pyproject.toml."""
     pyproject = Path(__file__).parent.parent / "pyproject.toml"
-    if not pyproject.is_file():
-        # Running against an installed distribution rather than the source tree.
+    if not pyproject.is_file() or tomllib is None:
+        # Running against an installed distribution rather than the source tree, or
+        # with Python 3.10, which has no tomllib.
         declared = set(importlib.metadata.metadata("vimseo").get_all("Provides-Extra"))
     else:
         content = tomllib.loads(pyproject.read_text(encoding="utf-8"))

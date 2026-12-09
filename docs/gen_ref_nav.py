@@ -39,6 +39,10 @@ for path in sorted(Path(PATH_TO_SRC).rglob("*.py")):
     elif parts[-1].startswith("_"):
         continue
 
+    if not all(part.isidentifier() for part in parts):
+        # Not an importable module, e.g. a Streamlit page named "1_ModelResults.py".
+        continue
+
     nav[parts] = doc_path.as_posix()
 
     with mkdocs_gen_files.open(full_doc_path, "w") as fd:
