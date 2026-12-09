@@ -17,29 +17,43 @@ jobs:
     # "full" (the default `tox -e py311`) adds every extra, and is the only profile
     # running the tests that need one; "core" (`tox -e core-py311`) installs the
     # mandatory dependencies only, the profile an HPC user gets.
-    name: test (${{ matrix.os }}, ${{ matrix.profile.name }})
+    #
+    # Python 3.10, the lower bound of `requires-python`, also runs on Linux: the
+    # release workflow tests it, and a module of the standard library missing from it
+    # (e.g. tomllib) must fail here rather than at the release. The jobs with Python
+    # 3.11 keep their names, which the branch protection may require.
+    name: test (${{ matrix.os }}, ${{ matrix.profile.name }}${{ matrix.python.version != '3.11' && format(', {0}', matrix.python.version) || '' }})
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
-        python-version: ["3.11"]
+        python:
+          - version: "3.11"
+            tox: py311
         profile:
           - name: full
-            tox-env: py311-coverage
+            tox-prefix: ""
           - name: core
-            tox-env: core-py311-coverage
+            tox-prefix: "core-"
+        include:
+          - os: ubuntu-latest
+            python: {version: "3.10", tox: py310}
+            profile: {name: full, tox-prefix: ""}
+          - os: ubuntu-latest
+            python: {version: "3.10", tox: py310}
+            profile: {name: core, tox-prefix: "core-"}
     steps:
       - uses: actions/checkout@v5
       - name: Setup Python
         uses: actions/setup-python@v6
         with:
-          python-version: ${{ matrix.python-version }}
+          python-version: ${{ matrix.python.version }}
       - name: Install tox
         run: pip install tox-uv
       - name: Run tox
         # Run tox using the version of Python in `PATH`.
-        run: tox run -e ${{ matrix.profile.tox-env }}
+        run: tox run -e ${{ matrix.profile.tox-prefix }}${{ matrix.python.tox }}-coverage
       - name: Upload coverage to Codecov
         uses: codecov/codecov-action@v4
         with:
