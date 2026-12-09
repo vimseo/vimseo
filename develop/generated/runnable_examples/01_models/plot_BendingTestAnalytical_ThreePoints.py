@@ -61,15 +61,15 @@ model.execute()
 # %%
 # And the results are visualised with the pre-defined plots:
 
-figures = model.plot_results(show=True)
+figures = model.plot_results(show=False)
 
 
 # %%
-# Plot of dplt_vs_dplt_grid
+# Plot of deflection_profile_vs_position_profile_for_deflection
 
-figures["dplt_vs_dplt_grid"]
+figures["deflection_profile_vs_position_profile_for_deflection"]
 
 # %%
-# Plot of moment_vs_moment_grid
+# Plot of moment_profile_vs_position_profile_for_moment
 
-figures["moment_vs_moment_grid"]
+figures["moment_profile_vs_position_profile_for_moment"]
