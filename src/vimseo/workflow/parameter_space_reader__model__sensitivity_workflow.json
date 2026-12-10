@@ -10,8 +10,8 @@
       }
     ],
     "analysis_node_settings": {
-      "file_name": "sebastien.bocquet_2025-09-22_T21-52-30_SpaceAnalysisNodeResult.json",
-      "directory_path": "C:\\Users\\sebastien.bocquet\\PycharmProjects\\vimseo\\workflow_data"
+      "file_name": "mock_model_persistent_space.json",
+      "directory_path": ""
     },
     "analysis_node_constructor_options": {}
   },
@@ -58,7 +58,7 @@
     "analysis_node_settings": {
       "sensitivity_algo": "MorrisAnalysis",
       "output_names": [
-        "y4"
+        "y1"
       ],
       "sensitivity_settings": {
         "n_replicates": 5
