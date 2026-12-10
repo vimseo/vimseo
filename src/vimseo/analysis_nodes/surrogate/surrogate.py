@@ -204,6 +204,9 @@ class SurrogateAnalysisNode(BaseCompositeAnalysisNode):
                 output_names=options["output_names"],
                 **options["algo_options"],
             )
+            self.result.qualities = self.__compute_quality(
+                self.result.model.regression_model
+            )
 
         else:  # selection
             LOGGER.info(
@@ -238,10 +241,12 @@ class SurrogateAnalysisNode(BaseCompositeAnalysisNode):
             )
 
             self.result.selection_qualities = self._compute_selection_qualities()
-
-        self.result.qualities = self.__compute_quality(
-            self.result.model.regression_model
-        )
+            # The selected algorithm is one of the candidates, whose qualities have
+            # just been computed with the same options: reuse them rather than
+            # training the algorithm again for each resampling method.
+            self.result.qualities = deepcopy(
+                self.result.selection_qualities[best_algo.__class__.__name__]
+            )
 
         return self.result
 

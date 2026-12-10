@@ -23,6 +23,7 @@ from numpy import array
 from numpy import linspace
 from numpy import newaxis
 from numpy.testing import assert_allclose
+from numpy.testing import assert_equal
 
 from vimseo.analysis_nodes.base_analysis_node import BaseAnalysisNode
 from vimseo.analysis_nodes.base_result import assert_results_equal
@@ -186,6 +187,38 @@ def test_resampling_quality_keeps_the_surrogate_predictions(tmp_wd, settings):
     # The RBF interpolates its learning samples.
     assert_allclose(surrogate.predict(x), 100.0 * x**2, atol=1e-8)
     assert result.qualities["MSEMeasure"][LEARN][0] == pytest.approx(0, abs=1e-12)
+
+
+def test_selection_reuses_the_qualities_of_the_selected_candidate(
+    tmp_wd, mock_dataset, monkeypatch
+):
+    """Check that the qualities of the selected algorithm are those computed for the
+    candidates, not computed again."""
+    compute_quality = SurrogateAnalysisNode._SurrogateAnalysisNode__compute_quality
+    calls = []
+
+    def spy(self, candidate):
+        calls.append(candidate)
+        return compute_quality(self, candidate)
+
+    monkeypatch.setattr(
+        SurrogateAnalysisNode, "_SurrogateAnalysisNode__compute_quality", spy
+    )
+    result = SurrogateAnalysisNode().execute(
+        inputs=SurrogateInputs(model=MockModel("LC1"), dataset=mock_dataset),
+        settings=SurrogateSettings(
+            candidates={
+                "LinearRegressor": {"fit_intercept": [True]},
+                "RBFRegressor": {"smooth": [0.0]},
+            },
+            quality_for_selection=["MSEMeasure", LOO],
+            evaluation_methods=[LOO, LEARN],
+        ),
+    )
+
+    assert isinstance(result.model.regression_model, LinearRegressor)
+    assert len(calls) == 2
+    assert_equal(result.qualities, result.selection_qualities["LinearRegressor"])
 
 
 def test_adding_candidate_algo(tmp_wd):
