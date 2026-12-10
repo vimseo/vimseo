@@ -7,10 +7,15 @@
  Commons, PO Box 1866, Mountain View, CA 94042, USA.
 -->
 
-**Breaking change:** the setting `n_replicates` of `SensitivityAnalysisNodeSettings`
-is removed; the number of trajectories of the Morris analysis is now the setting
-`n_replicates` of `MorrisAnalysisSettings`, passed as `sensitivity_settings`:
-`SensitivityAnalysisNodeSettings(sensitivity_algo="Morris",
-sensitivity_settings=MorrisAnalysisSettings(n_replicates=5))`, or
-`"sensitivity_settings": {"n_replicates": 5}` in a workflow JSON file. The relative
-step of the Morris DOE, formerly fixed to 0.05, is the setting `step`.
+**Breaking change:** the settings `sensitivity_algo` and `n_replicates` of
+`SensitivityAnalysisNodeSettings` are removed. The sensitivity analysis is selected by
+the class of the new setting `sensitivity_settings` (see the added features), e.g.
+`SensitivityAnalysisNodeSettings(sensitivity_settings=MorrisAnalysisSettings(n_replicates=5))`,
+or by its key `sensitivity_algo` in a workflow JSON file:
+`"sensitivity_settings": {"sensitivity_algo": "Morris", "n_replicates": 5}`. The
+relative step of the Morris DOE, formerly fixed to 0.05, is the setting `step`.
+
+**Breaking change:** the Morris analysis of the `SensitivityAnalysisNode` no longer
+accepts a DOE prepared in advance (`doe_result` or `dataset`): it always samples the
+model, like the Sobol' analysis, since its indices depend on the structure of its DOE.
+Only the HSIC analysis uses samples prepared in advance.

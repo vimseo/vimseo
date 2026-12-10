@@ -19,16 +19,22 @@ e.g. the number of trajectories of a Morris analysis
 or the estimator of the Sobol' indices,
 passed to the :class:`.SensitivityAnalysisNode` as ``sensitivity_settings``,
 like the settings of the optimizer of a :class:`.CalibrationStep`.
+The class of the settings selects the sensitivity analysis:
+its field ``sensitivity_algo`` names it,
+e.g. in the settings read from a workflow JSON file.
 
-The settings either drive the sampling of the model,
-then ignored when the samples come from a DOE prepared in advance,
-or the estimation of the sensitivity indices.
+The settings either drive the sampling of the model
+by :meth:`~gemseo.uncertainty.sensitivity.base_sensitivity_analysis.BaseSensitivityAnalysis.compute_samples`
+or the estimation of the indices
+by :meth:`~gemseo.uncertainty.sensitivity.base_sensitivity_analysis.BaseSensitivityAnalysis.compute_indices`.
 """
 
 from __future__ import annotations
 
+from typing import Annotated
 from typing import Any
 from typing import ClassVar
+from typing import Literal
 
 from gemseo.uncertainty.sensitivity.hsic_analysis import HSICAnalysis
 from gemseo.uncertainty.sensitivity.sobol_analysis import SobolAnalysis
@@ -44,11 +50,20 @@ from vimseo.analysis_nodes.base_settings import BaseSettings
 class BaseSensitivityAnalysisSettings(BaseSettings):
     """The settings of a sensitivity analysis."""
 
-    _SAMPLING_SETTING_NAMES: ClassVar[tuple[str, ...]] = ()
-    """The names of the settings driving the sampling of the model.
+    sensitivity_algo: str
+    """The name of the sensitivity analysis."""
 
-    They are ignored when the samples come from a DOE prepared in advance.
-    """
+    _SAMPLING_SETTING_NAMES: ClassVar[tuple[str, ...]] = ()
+    """The names of the settings driving the sampling of the model."""
+
+    def get_sampling_settings(self) -> dict[str, Any]:
+        """Return the settings of the sampling of the model.
+
+        Returns:
+            The settings passed to
+            :meth:`~gemseo.uncertainty.sensitivity.base_sensitivity_analysis.BaseSensitivityAnalysis.compute_samples`.
+        """
+        return self.model_dump(include=set(self._SAMPLING_SETTING_NAMES))
 
     def get_indices_settings(self) -> dict[str, Any]:
         """Return the settings of the estimation of the sensitivity indices.
@@ -57,7 +72,9 @@ class BaseSensitivityAnalysisSettings(BaseSettings):
             The settings passed to
             :meth:`~gemseo.uncertainty.sensitivity.base_sensitivity_analysis.BaseSensitivityAnalysis.compute_indices`.
         """
-        return self.model_dump(exclude=set(self._SAMPLING_SETTING_NAMES))
+        return self.model_dump(
+            exclude={"sensitivity_algo", *self._SAMPLING_SETTING_NAMES}
+        )
 
 
 class MorrisAnalysisSettings(BaseSensitivityAnalysisSettings):
@@ -65,22 +82,22 @@ class MorrisAnalysisSettings(BaseSensitivityAnalysisSettings):
 
     _SAMPLING_SETTING_NAMES: ClassVar[tuple[str, ...]] = ("n_replicates", "step")
 
+    sensitivity_algo: Literal["Morris"] = "Morris"
+
     n_replicates: PositiveInt = Field(
         default=5,
         description="The number of One-factor-at-a-Time trajectories, "
         "each one starting from a random point; "
         "along a trajectory, each input varies in turn, "
         "the previous ones keeping their new values. "
-        "Used to sample the model when ``n_samples`` is 0, "
+        "Used when ``n_samples`` is 0, "
         "as ``n_replicates`` times the number of inputs plus one samples.",
     )
     step: float = Field(
         default=0.05,
         gt=0.0,
         lt=0.5,
-        description="The relative step of the trajectories in the unit hypercube. "
-        "Used to sample the model; "
-        "with a DOE prepared in advance, the step of the DOE is used.",
+        description="The relative step of the trajectories in the unit hypercube.",
     )
     normalize: bool = Field(
         default=False,
@@ -90,6 +107,8 @@ class MorrisAnalysisSettings(BaseSensitivityAnalysisSettings):
 
 class HSICAnalysisSettings(BaseSensitivityAnalysisSettings):
     """The settings of the HSIC sensitivity analysis."""
+
+    sensitivity_algo: Literal["HSIC"] = "HSIC"
 
     output_bounds: dict[str, tuple[list[float], list[float]]] = Field(
         default={},
@@ -157,6 +176,8 @@ class SobolAnalysisSettings(BaseSensitivityAnalysisSettings):
 
     _SAMPLING_SETTING_NAMES: ClassVar[tuple[str, ...]] = ("compute_second_order",)
 
+    sensitivity_algo: Literal["Sobol"] = "Sobol"
+
     compute_second_order: bool = Field(
         default=True,
         description="Whether to compute the second-order indices. "
@@ -164,10 +185,7 @@ class SobolAnalysisSettings(BaseSensitivityAnalysisSettings):
         "where ``d`` is the number of inputs (except when ``d`` is 2) "
         "and ``N`` the number of samples of the estimators: "
         "for a given ``n_samples``, "
-        "``False`` gives more accurate first- and total-order indices. "
-        "Used to sample the model; "
-        "with a DOE prepared in advance, "
-        "its setting ``eval_second_order`` is used.",
+        "``False`` gives more accurate first- and total-order indices.",
     )
     algo: SobolAnalysis.Algorithm = Field(
         default=SobolAnalysis.Algorithm.SALTELLI,
@@ -192,40 +210,8 @@ class SobolAnalysisSettings(BaseSensitivityAnalysisSettings):
     )
 
 
-ALGO_NAMES_TO_SETTINGS: dict[str, type[BaseSensitivityAnalysisSettings]] = {
-    "Morris": MorrisAnalysisSettings,
-    "MorrisAnalysis": MorrisAnalysisSettings,
-    "HSIC": HSICAnalysisSettings,
-    "HSICAnalysis": HSICAnalysisSettings,
-    "Sobol": SobolAnalysisSettings,
-    "SobolAnalysis": SobolAnalysisSettings,
-}
-"""The settings classes of the sensitivity analyses bound to their names.
-
-An analysis has a short name, e.g. ``"Morris"``,
-and the name of its GEMSEO class, e.g. ``"MorrisAnalysis"``.
-"""
-
-
-def get_sensitivity_settings_class(
-    algo_name: str,
-) -> type[BaseSensitivityAnalysisSettings]:
-    """Return the settings class of a sensitivity analysis.
-
-    Args:
-        algo_name: The name of the sensitivity analysis.
-
-    Returns:
-        The settings class.
-
-    Raises:
-        ValueError: When the sensitivity analysis is not handled.
-    """
-    if algo_name not in ALGO_NAMES_TO_SETTINGS:
-        msg = (
-            f"{algo_name} is not handled; the sensitivity analyses are "
-            f"{', '.join(map(repr, ALGO_NAMES_TO_SETTINGS))}."
-        )
-        raise ValueError(msg)
-
-    return ALGO_NAMES_TO_SETTINGS[algo_name]
+SensitivityAnalysisSettings = Annotated[
+    MorrisAnalysisSettings | HSICAnalysisSettings | SobolAnalysisSettings,
+    Field(discriminator="sensitivity_algo"),
+]
+"""The settings of a sensitivity analysis, whose class selects the analysis."""

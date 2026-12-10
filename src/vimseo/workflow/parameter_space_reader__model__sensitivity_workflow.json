@@ -56,11 +56,11 @@
       }
     ],
     "analysis_node_settings": {
-      "sensitivity_algo": "MorrisAnalysis",
       "output_names": [
         "y1"
       ],
       "sensitivity_settings": {
+        "sensitivity_algo": "Morris",
         "n_replicates": 5
       },
       "n_samples": 0

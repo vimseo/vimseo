@@ -7,17 +7,17 @@
  Commons, PO Box 1866, Mountain View, CA 94042, USA.
 -->
 
-The `SensitivityAnalysisNode` performs the Sobol' analysis (`sensitivity_algo="Sobol"`
-or `"SobolAnalysis"`), either sampling the model with the DOE algorithm
-`OT_SOBOL_INDICES` (`n_samples` is then required) or from the result of such a DOE
-prepared in advance (`doe_result`). The settings of each sensitivity analysis are
-exposed as Pydantic models of `vimseo.analysis_nodes.sensitivity.sensitivity_settings`,
-passed as the new setting `sensitivity_settings` of `SensitivityAnalysisNodeSettings`,
-like the `optimizer_settings` of `CalibrationStepSettings`: `MorrisAnalysisSettings`
-(`n_replicates`, `step`, `normalize`), `HSICAnalysisSettings` (`analysis_type`,
-`output_bounds`, `statistic_estimator`, the covariance models, `seed`,
-`n_permutations`) and `SobolAnalysisSettings` (`compute_second_order`, `algo`,
-`confidence_level`, `use_asymptotic_distributions`, `n_replicates`). If `None`, the
-default settings of the analysis are used; the settings actually used are recorded in
-the metadata of the result. A new example estimates the Sobol' indices of the
-`TanOpenHole` model on a Gaussian process surrogate.
+The `SensitivityAnalysisNode` performs the Sobol' analysis. The settings of each
+sensitivity analysis are exposed as Pydantic models of
+`vimseo.analysis_nodes.sensitivity.sensitivity_settings`, passed as the new setting
+`sensitivity_settings` of `SensitivityAnalysisNodeSettings`, whose class selects the
+analysis (Morris by default): `MorrisAnalysisSettings` (`n_replicates`, `step`,
+`normalize`), `HSICAnalysisSettings` (`analysis_type`, `output_bounds`,
+`statistic_estimator`, the covariance models, `seed`, `n_permutations`) and
+`SobolAnalysisSettings` (`compute_second_order`, `algo`, `confidence_level`,
+`use_asymptotic_distributions`, `n_replicates`). Given as a mapping, e.g. in a workflow
+JSON file, the settings name their analysis by their key `sensitivity_algo`: `"Morris"`,
+`"HSIC"` or `"Sobol"`. The model is sampled by the sensitivity analysis of GEMSEO
+(`compute_samples`), whose samples are the result of the DOE sub-analysis node; the
+simulations remain linked to the run of the analysis node. A new example estimates the
+Sobol' indices of the `TanOpenHole` model on a Gaussian process surrogate.

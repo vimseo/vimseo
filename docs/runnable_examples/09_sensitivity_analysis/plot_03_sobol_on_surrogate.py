@@ -185,7 +185,7 @@ surrogate_model = TanOpenHoleSurrogate(
 # The Sobol' analysis of the surrogate
 # ------------------------------------
 # The :class:`~.SensitivityAnalysisNode` samples the surrogate
-# with the DOE algorithm ``"OT_SOBOL_INDICES"``,
+# with the Sobol' analysis of GEMSEO, i.e. the DOE algorithm ``"OT_SOBOL_INDICES"``,
 # whose pick-freeze design suits the estimators of the Sobol' indices.
 # The settings of the Sobol' analysis are passed as a :class:`~.SobolAnalysisSettings`
 # through ``sensitivity_settings``, e.g.:
@@ -197,9 +197,9 @@ surrogate_model = TanOpenHoleSurrogate(
 # - ``algo``: the estimator of the indices, e.g. ``"Saltelli"`` or ``"Jansen"``,
 # - ``confidence_level``: the level of the confidence intervals of the indices.
 #
-# Each analysis has its own settings class:
-# :class:`~.MorrisAnalysisSettings`, :class:`~.HSICAnalysisSettings`
-# and :class:`~.SobolAnalysisSettings`.
+# The class of the settings selects the sensitivity analysis:
+# :class:`~.MorrisAnalysisSettings` (default), :class:`~.HSICAnalysisSettings`
+# or :class:`~.SobolAnalysisSettings`.
 #
 # The second-order indices, which quantify the interactions between pairs of inputs,
 # need many samples to be estimated accurately; they are not computed here.
@@ -212,7 +212,6 @@ analysis_node.execute(
         model=surrogate_model, parameter_space=parameter_space
     ),
     settings=SensitivityAnalysisNodeSettings(
-        sensitivity_algo="Sobol",
         output_names=output_names,
         n_samples=500 * (2 + n_inputs),
         sensitivity_settings=SobolAnalysisSettings(
