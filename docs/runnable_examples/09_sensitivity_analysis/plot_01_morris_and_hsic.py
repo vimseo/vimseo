@@ -33,6 +33,7 @@ or uses the samples of a DOE prepared in advance.
 ``BendingTestAnalytical`` is used to illustrate the use of this analysis node.
 
 For a local analysis around nominal values, see the One-factor-at-a-Time example.
+For the Sobol' method, see the example of the Sobol' analysis on a surrogate.
 
 The last section, with runs archived in MLflow, needs the ``mlflow`` extra.
 """
@@ -54,6 +55,9 @@ from vimseo.analysis_nodes.sensitivity.sensitivity import SensitivityAnalysisNod
 from vimseo.analysis_nodes.sensitivity.sensitivity import SensitivityAnalysisNodeInputs
 from vimseo.analysis_nodes.sensitivity.sensitivity import (
     SensitivityAnalysisNodeSettings,
+)
+from vimseo.analysis_nodes.sensitivity.sensitivity_settings import (
+    MorrisAnalysisSettings,
 )
 from vimseo.analysis_nodes.space.space_analysis_node import SpaceAnalysisNode
 from vimseo.api import activate_logger
@@ -124,13 +128,19 @@ print(space_analysis_node.parameter_space)
 # The settings of the analysis are:
 #
 # - ``sensitivity_algo``: the sensitivity method,
-#   either ``"MorrisAnalysis"`` (default) or ``"HSICAnalysis"``,
-# - ``n_replicates``: for the Morris method, the number of One-factor-at-a-Time
-#   trajectories, each one starting from a random point;
-#   along a trajectory, each input varies in turn,
-#   the previous ones keeping their new values,
+#   either ``"MorrisAnalysis"`` (default), ``"HSICAnalysis"`` or ``"SobolAnalysis"``,
 # - ``n_samples``: the number of samples; if 0, it is deduced from the method,
-#   e.g. ``n_replicates`` times the number of inputs plus one for Morris.
+#   e.g. ``n_replicates`` times the number of inputs plus one for Morris,
+# - ``sensitivity_settings``: the settings of the sensitivity method,
+#   whose class depends on it: :class:`~.MorrisAnalysisSettings`,
+#   :class:`~.HSICAnalysisSettings` or :class:`~.SobolAnalysisSettings`.
+#   If ``None``, the default settings of the method are used.
+#
+# The settings of the Morris method include ``n_replicates``,
+# the number of One-factor-at-a-Time trajectories,
+# each one starting from a random point;
+# along a trajectory, each input varies in turn,
+# the previous ones keeping their new values.
 output_names = ["reaction_forces", "deflection_at_load_point", "maximum_deflection"]
 analysis_node = SensitivityAnalysisNode(
     working_directory="sensitivity_analysis_node_results"
@@ -140,7 +150,9 @@ analysis_node.execute(
         model=model, parameter_space=space_analysis_node.parameter_space
     ),
     settings=SensitivityAnalysisNodeSettings(
-        output_names=output_names, sensitivity_algo="MorrisAnalysis", n_replicates=5
+        output_names=output_names,
+        sensitivity_algo="MorrisAnalysis",
+        sensitivity_settings=MorrisAnalysisSettings(n_replicates=5),
     ),
 )
 analysis_node.save_results()

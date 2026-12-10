@@ -36,6 +36,11 @@ from vimseo.analysis_nodes.sensitivity.sensitivity import (
     SensitivityAnalysisNodeSettings,
 )
 from vimseo.analysis_nodes.sensitivity.sensitivity_result import SensitivityResult
+from vimseo.analysis_nodes.sensitivity.sensitivity_settings import HSICAnalysisSettings
+from vimseo.analysis_nodes.sensitivity.sensitivity_settings import (
+    MorrisAnalysisSettings,
+)
+from vimseo.analysis_nodes.sensitivity.sensitivity_settings import SobolAnalysisSettings
 from vimseo.api import create_model
 from vimseo.problems.mock.mock_pre_run_post.mock_main import MockModel
 from vimseo.utilities.test_utils import check_result_visualization
@@ -61,7 +66,7 @@ def sensitivity_analysis_node(parameter_space):
         model=model,
         parameter_space=parameter_space,
         sensitivity_algo="MorrisAnalysis",
-        n_replicates=5,
+        sensitivity_settings=MorrisAnalysisSettings(n_replicates=5),
     )
     return sensitivity_analysis_node
 
@@ -92,7 +97,7 @@ def test_hsic(tmp_wd, parameter_space):
     [
         (
             "Morris",
-            {"n_replicates": 5},
+            {"sensitivity_settings": MorrisAnalysisSettings(n_replicates=5)},
             {
                 "attr": "mu",
                 "x1": array([0.0]),
@@ -299,6 +304,7 @@ def test_hsic_prepared_doe(tmp_wd, parameter_space):
     ("sensitivity_algo", "expected_algos"),
     [
         ("Morris", "'MorrisDOE'"),
+        ("Sobol", "'OT_SOBOL_INDICES'"),
         (
             "HSIC",
             (
@@ -421,12 +427,13 @@ def test_indices_dataframe_hsic_vector(tmp_wd):
 
 
 def test_unhandled_algo(tmp_wd, parameter_space):
-    """Check that a sensitivity analysis other than Morris and HSIC is rejected."""
-    with pytest.raises(ValueError, match="Sobol is not handled"):
+    """Check that a sensitivity analysis other than Morris, HSIC and Sobol' is
+    rejected."""
+    with pytest.raises(ValueError, match="CorrelationAnalysis is not handled"):
         SensitivityAnalysisNode().execute(
             model=MockModel("LC1"),
             parameter_space=parameter_space,
-            sensitivity_algo="Sobol",
+            sensitivity_algo="CorrelationAnalysis",
         )
 
 
@@ -632,3 +639,293 @@ def test_key_values(tmp_wd, sensitivity_analysis_node):
         float(result.indices.mu_star["y1"][0]["x1"][0])
     )
     assert all(name.count(".") == 2 for name in key_values)
+
+
+def _execute_sobol(parameter_space, **settings):
+    """Execute a Sobol' analysis of MockModel, whose output is y1 = 2 * x1 + 5."""
+    analysis_node = SensitivityAnalysisNode()
+    analysis_node.execute(
+        inputs=SensitivityAnalysisNodeInputs(
+            model=MockModel("LC1"), parameter_space=parameter_space
+        ),
+        settings=SensitivityAnalysisNodeSettings(
+            sensitivity_algo="Sobol", n_samples=80, **settings
+        ),
+    )
+    return analysis_node
+
+
+@pytest.mark.parametrize("compute_second_order", [True, False])
+def test_sobol(tmp_wd, parameter_space, compute_second_order):
+    """Check a Sobol' analysis sampling the model with a Sobol' DOE.
+
+    y1 = 2 * x1 + 5 depends on x1 only.
+    """
+    analysis_node = _execute_sobol(
+        parameter_space,
+        sensitivity_settings=SobolAnalysisSettings(
+            compute_second_order=compute_second_order
+        ),
+    )
+    doe_result = analysis_node._sub_analysis_nodes["DOEAnalysisNode"].result
+    assert doe_result.metadata.settings["algo"] == "OT_SOBOL_INDICES"
+    assert (
+        doe_result.metadata.settings["algo_settings"]["eval_second_order"]
+        is compute_second_order
+    )
+    indices = analysis_node.result.indices
+    assert indices.first["y1"][0]["x1"] == pytest.approx(0.9826431)
+    assert indices.first["y1"][0]["x1_maximum_only"] == pytest.approx(
+        0.00037847, abs=1e-7
+    )
+    assert indices.total["y1"][0]["x1"] == pytest.approx(1.00241243)
+    assert bool(indices.second) is compute_second_order
+
+
+def test_sobol_result(tmp_wd, parameter_space):
+    """Check the tables and the figures of a Sobol' result, also once loaded."""
+    analysis_node = _execute_sobol(parameter_space)
+    result = analysis_node.result
+    table = result.get_indices_dataframe()
+    assert table.loc["x1", "y1"] == pytest.approx(0.9826431)
+    assert "indices_total" in result.to_dataframes()
+    figures = result.plot(save=False)
+    assert set(figures) == {"radar_plot", "bar_plot", "standard_plot_y1"}
+    check_result_visualization(result, "visualization")
+    analysis_node.save_results()
+    loaded_result = BaseAnalysisNode.load_results(
+        analysis_node.working_directory / "SensitivityAnalysisNode_result.hdf5"
+    )
+    assert loaded_result.indices.total["y1"][0]["x1"] == pytest.approx(1.00241243)
+
+
+def test_sobol_prepared_doe(tmp_wd, parameter_space):
+    """Check a Sobol' analysis from the result of a Sobol' DOE prepared in advance.
+
+    Its setting ``eval_second_order`` is read from the DOE result.
+    """
+    analysis_node = SensitivityAnalysisNode()
+    analysis_node.execute(
+        inputs=SensitivityAnalysisNodeInputs(
+            doe_result=_prepare_doe(
+                parameter_space,
+                "OT_SOBOL_INDICES",
+                80,
+                ["y1"],
+                eval_second_order=False,
+            )
+        ),
+        settings=SensitivityAnalysisNodeSettings(sensitivity_algo="SobolAnalysis"),
+    )
+    indices = analysis_node.result.indices
+    assert analysis_node.result.analysis.dataset.misc["eval_second_order"] is False
+    assert indices.first["y1"][0]["x1"] == pytest.approx(0.9826431)
+    assert not indices.second
+
+
+def test_sobol_prepared_doe_missing_sample(tmp_wd, parameter_space):
+    """Check that a Sobol' DOE with a missing sample is rejected."""
+    doe_result = _prepare_doe(parameter_space, "OT_SOBOL_INDICES", 80, ["y1"])
+    doe_result.dataset = doe_result.dataset.iloc[:-1]
+    with pytest.raises(
+        ValueError,
+        match=re.escape(
+            "The Sobol' DOE has 79 samples, whereas it should have a multiple of 4 "
+            "samples; an evaluation of the model may have failed."
+        ),
+    ):
+        SensitivityAnalysisNode().execute(
+            doe_result=doe_result, sensitivity_algo="Sobol"
+        )
+
+
+def test_sobol_prepared_doe_nan_output(tmp_wd, parameter_space):
+    """Check that a Sobol' DOE with a NaN output is rejected."""
+    doe_result = _prepare_doe(parameter_space, "OT_SOBOL_INDICES", 80, ["y1"])
+    doe_result.dataset.loc[4, (IODataset.OUTPUT_GROUP, "y1", 0)] = float("nan")
+    with pytest.raises(
+        ValueError,
+        match=re.escape(
+            "The sensitivity analysis 'Sobol' cannot use the samples [4] of the DOE"
+        ),
+    ):
+        SensitivityAnalysisNode().execute(
+            doe_result=doe_result, sensitivity_algo="Sobol"
+        )
+
+
+def test_sobol_dataset(tmp_wd, parameter_space):
+    """Check that a Sobol' analysis rejects samples not generated by a DOE."""
+    dataset = _prepare_doe(parameter_space, "OT_SOBOL_INDICES", 80, ["y1"]).dataset
+    with pytest.raises(
+        ValueError, match="whereas they were generated by 'Unstructured'"
+    ):
+        SensitivityAnalysisNode().execute(
+            inputs=SensitivityAnalysisNodeInputs(dataset=dataset),
+            settings=SensitivityAnalysisNodeSettings(sensitivity_algo="Sobol"),
+        )
+
+
+def test_sobol_without_n_samples(tmp_wd, parameter_space):
+    """Check that a Sobol' analysis sampling the model requires a number of
+    samples."""
+    with pytest.raises(
+        ValueError,
+        match="The sensitivity analysis 'Sobol' requires a number of samples",
+    ):
+        SensitivityAnalysisNode().execute(
+            inputs=SensitivityAnalysisNodeInputs(
+                model=MockModel("LC1"), parameter_space=parameter_space
+            ),
+            settings=SensitivityAnalysisNodeSettings(sensitivity_algo="Sobol"),
+        )
+
+
+def test_sobol_indices_settings(tmp_wd, parameter_space):
+    """Check that the settings of the Sobol' indices are passed to the analysis."""
+    doe_result = _prepare_doe(parameter_space, "OT_SOBOL_INDICES", 80, ["y1"])
+    analysis_node = SensitivityAnalysisNode()
+    analysis_node.execute(
+        inputs=SensitivityAnalysisNodeInputs(doe_result=doe_result),
+        settings=SensitivityAnalysisNodeSettings(
+            sensitivity_algo="Sobol",
+            sensitivity_settings=SobolAnalysisSettings(algo="Jansen"),
+        ),
+    )
+    first = analysis_node.result.indices.first["y1"][0]
+    assert first["x1"] == pytest.approx(1.0)
+    assert first["x1_maximum_only"] == pytest.approx(0.03307027)
+
+
+def test_morris_sampling_settings(tmp_wd, parameter_space):
+    """Check that the sampling settings of the Morris analysis drive its DOE.
+
+    The elementary effects of y1 = 2 * x1 + 5 with x1 in [-1, 1] are 4 times the step.
+    """
+    analysis_node = SensitivityAnalysisNode()
+    analysis_node.execute(
+        inputs=SensitivityAnalysisNodeInputs(
+            model=MockModel("LC1"), parameter_space=parameter_space
+        ),
+        settings=SensitivityAnalysisNodeSettings(
+            sensitivity_settings=MorrisAnalysisSettings(n_replicates=3, step=0.1),
+        ),
+    )
+    doe_result = analysis_node._sub_analysis_nodes["DOEAnalysisNode"].result
+    assert len(doe_result.dataset) == 3 * (2 + 1)
+    assert doe_result.metadata.settings["algo_settings"]["step"] == pytest.approx(0.1)
+    assert analysis_node.result.indices.mu_star["y1"][0]["x1"] == pytest.approx(0.4)
+
+
+def test_morris_normalize(tmp_wd, parameter_space, sensitivity_analysis_node):
+    """Check that the Morris indices can be normalized."""
+    analysis_node = SensitivityAnalysisNode()
+    analysis_node.execute(
+        inputs=SensitivityAnalysisNodeInputs(
+            doe_result=sensitivity_analysis_node._sub_analysis_nodes[
+                "DOEAnalysisNode"
+            ].result
+        ),
+        settings=SensitivityAnalysisNodeSettings(
+            sensitivity_settings=MorrisAnalysisSettings(normalize=True),
+        ),
+    )
+    expected = sensitivity_analysis_node.result.analysis.compute_indices(normalize=True)
+    assert analysis_node.result.indices.mu_star["y1"][0]["x1"] == pytest.approx(
+        expected.mu_star["y1"][0]["x1"]
+    )
+
+
+def test_hsic_indices_settings(tmp_wd, parameter_space):
+    """Check that the settings of the HSIC indices are passed to the analysis, here
+    a target analysis whose output bounds select the region of interest."""
+    analysis_node = SensitivityAnalysisNode()
+    analysis_node.execute(
+        inputs=SensitivityAnalysisNodeInputs(
+            doe_result=_prepare_doe(parameter_space, "OT_MONTE_CARLO", 10, ["y1"])
+        ),
+        settings=SensitivityAnalysisNodeSettings(
+            sensitivity_algo="HSIC",
+            sensitivity_settings=HSICAnalysisSettings(
+                analysis_type="target", output_bounds={"y1": ([5.0], [8.0])}
+            ),
+        ),
+    )
+    assert set(analysis_node.result.indices.hsic["y1"][0]) == {
+        "x1",
+        "x1_maximum_only",
+    }
+    assert (
+        analysis_node.result.metadata.settings["sensitivity_settings"]["analysis_type"]
+        == "target"
+    )
+
+
+def test_default_sensitivity_settings_recorded(tmp_wd, sensitivity_analysis_node):
+    """Check that the settings of the sensitivity analysis actually used are recorded
+    in the metadata of the result, including the default ones."""
+    analysis_node = SensitivityAnalysisNode()
+    analysis_node.execute(
+        doe_result=sensitivity_analysis_node._sub_analysis_nodes[
+            "DOEAnalysisNode"
+        ].result,
+        sensitivity_algo="Morris",
+    )
+    assert (
+        analysis_node.result.metadata.settings["sensitivity_settings"]
+        == MorrisAnalysisSettings().model_dump()
+    )
+
+
+def test_change_sensitivity_algo(tmp_wd, parameter_space):
+    """Check that the default settings follow the sensitivity analysis when it changes
+    between two executions of the same analysis node."""
+    doe_result = _prepare_doe(parameter_space, "OT_MONTE_CARLO", 10, ["y1"])
+    analysis_node = SensitivityAnalysisNode()
+    analysis_node.execute(doe_result=doe_result, sensitivity_algo="HSIC")
+    assert (
+        analysis_node.result.metadata.settings["sensitivity_settings"]
+        == HSICAnalysisSettings().model_dump()
+    )
+    analysis_node.execute(
+        doe_result=_prepare_doe(parameter_space, "OT_SOBOL_INDICES", 80, ["y1"]),
+        sensitivity_algo="Sobol",
+    )
+    assert (
+        analysis_node.result.metadata.settings["sensitivity_settings"]
+        == SobolAnalysisSettings().model_dump()
+    )
+
+
+@pytest.mark.parametrize(
+    ("sensitivity_settings", "match"),
+    [
+        (
+            SobolAnalysisSettings(),
+            (
+                "The settings of the sensitivity analysis 'Morris' must be "
+                "MorrisAnalysisSettings, not SobolAnalysisSettings."
+            ),
+        ),
+        ({"n_permutations": 10}, "Extra inputs are not permitted"),
+    ],
+)
+def test_wrong_sensitivity_settings(sensitivity_settings, match):
+    """Check that the settings must be the ones of the sensitivity analysis."""
+    with pytest.raises(ValueError, match=re.escape(match)):
+        SensitivityAnalysisNodeSettings(
+            sensitivity_algo="Morris", sensitivity_settings=sensitivity_settings
+        )
+
+
+def test_sensitivity_settings_from_mapping():
+    """Check that settings given as a mapping, e.g. read from a JSON file, are
+    validated by the settings class of the sensitivity analysis."""
+    settings = SensitivityAnalysisNodeSettings(
+        sensitivity_algo="Sobol",
+        sensitivity_settings={"algo": "Jansen", "compute_second_order": False},
+    )
+    assert settings.sensitivity_settings == SobolAnalysisSettings(
+        algo="Jansen", compute_second_order=False
+    )
+    assert settings.model_dump()["sensitivity_settings"]["algo"] == "Jansen"

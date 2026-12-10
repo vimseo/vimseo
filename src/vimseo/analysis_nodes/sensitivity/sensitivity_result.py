@@ -46,11 +46,16 @@ LOGGER = logging.getLogger(__name__)
 _MORRIS_ALGORITHMS = ("Morris", "MorrisAnalysis")
 """The names of the Morris sensitivity analysis."""
 
+_SOBOL_ALGORITHMS = ("Sobol", "SobolAnalysis")
+"""The names of the Sobol' sensitivity analysis."""
+
 _MAIN_INDEX_NAMES = {
     "Morris": "mu_star",
     "MorrisAnalysis": "mu_star",
     "HSIC": "r2_hsic",
     "HSICAnalysis": "r2_hsic",
+    "Sobol": "first",
+    "SobolAnalysis": "first",
 }
 """The names of the main indices of the sensitivity analyses."""
 
@@ -88,9 +93,11 @@ class SensitivityResult(BaseResult):
 
         Args:
             index_name: The name of the indices, e.g. ``"mu_star"`` or ``"sigma"``
-                for a Morris analysis, ``"hsic"`` or ``"r2_hsic"`` for a HSIC one.
+                for a Morris analysis, ``"hsic"`` or ``"r2_hsic"`` for a HSIC one,
+                ``"first"`` or ``"total"`` for a Sobol' one.
                 If empty, use the main indices of the analysis,
-                i.e. ``"mu_star"`` for Morris and ``"r2_hsic"`` for HSIC.
+                i.e. ``"mu_star"`` for Morris, ``"r2_hsic"`` for HSIC
+                and ``"first"`` for Sobol'.
 
         Returns:
             The indices, with a row per input component
@@ -137,10 +144,9 @@ class SensitivityResult(BaseResult):
     def _create_figures(
         self, settings: SensitivityVisualizationSettings
     ) -> dict[str, Figure]:
-        if (
-            self.analysis is None
-            or self.metadata.settings.get("sensitivity_algo") not in _MORRIS_ALGORITHMS
-        ):
+        algo = self.metadata.settings.get("sensitivity_algo")
+        is_sobol = algo in _SOBOL_ALGORITHMS
+        if self.analysis is None or (algo not in _MORRIS_ALGORITHMS and not is_sobol):
             return {}
 
         output_names = settings.output_names or self.analysis.default_output_names
@@ -174,16 +180,22 @@ class SensitivityResult(BaseResult):
         # so it cannot mix a vector-valued input (several components) with
         # a scalar one on the same chart; restrict it to scalar inputs
         # (already fully covered by the radar and bar plots above).
-        scalar_input_names = [
-            name
-            for name in self.analysis.input_names
-            if self.variable_dimensions[name] == 1
-        ]
+        # The standard plot of the Sobol' indices, with their confidence intervals,
+        # handles the vector inputs.
+        input_names = (
+            self.analysis.input_names
+            if is_sobol
+            else [
+                name
+                for name in self.analysis.input_names
+                if self.variable_dimensions[name] == 1
+            ]
+        )
         for name in final_names:
             key = name if isinstance(name, str) else f"{name[0]}[{name[1]}]"
             figures[f"standard_plot_{key}"] = self.analysis.plot(
                 output=name,
-                input_names=scalar_input_names,
+                input_names=input_names,
                 show=False,
                 save=False,
             )

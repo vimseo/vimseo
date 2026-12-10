@@ -60,7 +60,9 @@
       "output_names": [
         "y4"
       ],
-      "n_replicates": 5,
+      "sensitivity_settings": {
+        "n_replicates": 5
+      },
       "n_samples": 0
     },
     "analysis_node_constructor_options": {

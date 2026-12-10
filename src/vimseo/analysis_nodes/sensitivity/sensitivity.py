@@ -16,15 +16,23 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Mapping
 from typing import TYPE_CHECKING
 from typing import Any
 
 from gemseo.algos.doe.morris_doe.settings.morris_doe_settings import MorrisDOE_Settings
+from gemseo.algos.doe.openturns.settings.ot_sobol_indices import (
+    OT_SOBOL_INDICES_Settings,
+)
 from gemseo.algos.parameter_space import ParameterSpace
 from gemseo.datasets.dataset import Dataset
 from gemseo.uncertainty import create_sensitivity_analysis
+from gemseo.utils.data_conversion import split_array_to_dict_of_arrays
 from gemseo.utils.directory_creator import DirectoryNamingMethod
 from pydantic import Field
+from pydantic import NonNegativeInt
+from pydantic import ValidationInfo
+from pydantic import field_validator
 
 from vimseo.analysis_nodes.base_composite_analysis_node import BaseCompositeAnalysisNode
 from vimseo.analysis_nodes.base_settings import BaseInputs
@@ -41,11 +49,20 @@ from vimseo.analysis_nodes.sensitivity.doe_samples import remove_nan_outputs
 from vimseo.analysis_nodes.sensitivity.doe_samples import to_doe_result
 from vimseo.analysis_nodes.sensitivity.doe_samples import to_io_dataset
 from vimseo.analysis_nodes.sensitivity.sensitivity_result import SensitivityResult
+from vimseo.analysis_nodes.sensitivity.sensitivity_settings import (
+    BaseSensitivityAnalysisSettings,
+)
+from vimseo.analysis_nodes.sensitivity.sensitivity_settings import (
+    MorrisAnalysisSettings,
+)
+from vimseo.analysis_nodes.sensitivity.sensitivity_settings import SobolAnalysisSettings
+from vimseo.analysis_nodes.sensitivity.sensitivity_settings import (
+    get_sensitivity_settings_class,
+)
 from vimseo.config.global_configuration import _configuration as config
 from vimseo.core.base_integrated_model import IntegratedModel
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
     from pathlib import Path
 
 
@@ -54,11 +71,14 @@ LOGGER = logging.getLogger(__name__)
 _MORRIS_ALGORITHMS = ("Morris", "MorrisAnalysis")
 """The names of the Morris sensitivity analysis."""
 
-_HSIC_ALGORITHMS = ("HSIC", "HSICAnalysis")
-"""The names of the HSIC sensitivity analysis."""
+_SOBOL_ALGORITHMS = ("Sobol", "SobolAnalysis")
+"""The names of the Sobol' sensitivity analysis."""
 
 _MORRIS_DOE_ALGORITHMS = ("MorrisDOE",)
 """The DOE algorithms suitable for the Morris sensitivity analysis."""
+
+_SOBOL_DOE_ALGORITHMS = ("OT_SOBOL_INDICES",)
+"""The DOE algorithms suitable for the Sobol' sensitivity analysis."""
 
 _HSIC_DOE_ALGORITHMS = (
     "OT_MONTE_CARLO",
@@ -82,9 +102,6 @@ _LHS_SETTINGS_TO_DEFAULTS = {
 }
 """The settings of the LHS algorithms that make them optimized or structured,
 with their values for a plain LHS, suitable for the HSIC sensitivity analysis."""
-
-_MORRIS_STEP = 0.05
-"""The relative step of the Morris DOE, as the default one of GEMSEO."""
 
 
 def _check_plain_lhs(doe_result: DOEResult, algo_settings: Mapping[str, Any]) -> None:
@@ -137,10 +154,61 @@ def _check_morris_samples(dataset: Dataset) -> None:
     check_no_nan_output(dataset, "Morris")
 
 
+def _prepare_sobol_samples(dataset: Dataset, eval_second_order: bool) -> None:
+    """Prepare the samples of a Sobol' DOE for the Sobol' analysis.
+
+    The samples are completed like :meth:`.SobolAnalysis.compute_samples` does.
+    Each sample is used by position in the pick-freeze design of the DOE,
+    so a missing sample or a NaN output, e.g. a failed evaluation, is not allowed.
+
+    Args:
+        dataset: The samples of the Sobol' DOE, modified in place.
+        eval_second_order: Whether the DOE is designed
+            for the second-order indices too.
+
+    Raises:
+        ValueError: When a sample is missing or has a NaN output.
+    """
+    n_inputs = dataset.group_names_to_n_components[dataset.INPUT_GROUP]
+    # The DOE has N(2+d) samples, or N(2+2d) for the second-order indices when d > 2.
+    block_size = 2 + n_inputs * (1 + (eval_second_order and n_inputs > 2))
+    if not len(dataset) or len(dataset) % block_size:
+        msg = (
+            f"The Sobol' DOE has {len(dataset)} samples, whereas it should have "
+            f"a multiple of {block_size} samples; "
+            "an evaluation of the model may have failed."
+        )
+        raise ValueError(msg)
+
+    check_no_nan_output(dataset, "Sobol")
+    sample_size = len(dataset) // block_size
+    output_variances = split_array_to_dict_of_arrays(
+        dataset
+        .get_view(group_names=dataset.OUTPUT_GROUP)
+        .to_numpy()[: 2 * sample_size]
+        .var(0),
+        dataset.variable_names_to_n_components,
+        dataset.output_names,
+    )
+    dataset.misc.update({
+        "eval_second_order": eval_second_order,
+        "sample_size": sample_size,
+        "n_inputs": n_inputs,
+        "output_variances": output_variances,
+        "output_standard_deviations": {
+            name: variance**0.5 for name, variance in output_variances.items()
+        },
+        "use_control_variates": False,
+        "output_names_to_sobol_algos": {},
+    })
+
+
 class SensitivityAnalysisNodeSettings_(BaseSettings):
     sensitivity_algo: str = Field(
         default="MorrisAnalysis",
-        description="The algorithm used to perform the sensitivity analysis.",
+        description="The sensitivity analysis, "
+        "either 'Morris' (or 'MorrisAnalysis'), 'HSIC' (or 'HSICAnalysis') "
+        "or 'Sobol' (or 'SobolAnalysis').",
     )
     output_names: list[str] = Field(
         default=[],
@@ -148,12 +216,65 @@ class SensitivityAnalysisNodeSettings_(BaseSettings):
         "If left to default value, all output variables of the model are "
         "considered.",
     )
-    n_replicates: int = 5
-    n_samples: int = 0
+    n_samples: NonNegativeInt = Field(
+        default=0,
+        description="The number of samples of the DOE executed by the analysis node, "
+        "ignored with a DOE prepared in advance. "
+        "If 0, the Morris analysis uses its ``n_replicates`` times "
+        "the number of inputs plus one samples; "
+        "the HSIC and Sobol' analyses require a number of samples.",
+    )
+
+    @field_validator("sensitivity_algo")
+    @classmethod
+    def _check_sensitivity_algo(cls, value: str) -> str:
+        """Check that the sensitivity analysis is handled."""
+        get_sensitivity_settings_class(value)
+        return value
 
 
 class SensitivityAnalysisNodeSettings(SensitivityAnalysisNodeSettings_):
     """The sensitivity settings."""
+
+    sensitivity_settings: BaseSensitivityAnalysisSettings | None = Field(
+        default=None,
+        description="The settings of the sensitivity analysis, "
+        "whose class depends on ``sensitivity_algo``: "
+        ":class:`.MorrisAnalysisSettings`, :class:`.HSICAnalysisSettings` "
+        "or :class:`.SobolAnalysisSettings`. "
+        "If ``None``, use the default settings of the sensitivity analysis.",
+    )
+
+    @field_validator("sensitivity_settings", mode="before")
+    @classmethod
+    def _check_sensitivity_settings(
+        cls, value: Any, info: ValidationInfo
+    ) -> BaseSensitivityAnalysisSettings | None:
+        """Check that the settings are the ones of the sensitivity analysis.
+
+        Settings given as a mapping, e.g. read from a JSON file,
+        are validated by the settings class of the sensitivity analysis.
+
+        Raises:
+            ValueError: When the settings are not the ones
+                of the sensitivity analysis.
+        """
+        algo = info.data.get("sensitivity_algo")
+        if value is None or algo is None:
+            return value
+
+        settings_class = get_sensitivity_settings_class(algo)
+        if isinstance(value, Mapping):
+            return settings_class(**value)
+
+        if not isinstance(value, settings_class):
+            msg = (
+                f"The settings of the sensitivity analysis {algo!r} must be "
+                f"{settings_class.__name__}, not {type(value).__name__}."
+            )
+            raise ValueError(msg)  # ruff: ignore[type-check-without-type-error]
+
+        return value
 
 
 class StreamlitSensitivityAnalysisNodeSettings(SensitivityAnalysisNodeSettings_):
@@ -168,6 +289,8 @@ class SensitivityAnalysisNodeInputs(BaseInputs):
         description="The result of a DOE prepared in advance, e.g. by a DOEAnalysisNode. "
         "For the Morris analysis, "
         "it must be generated by the DOE algorithm 'MorrisDOE'. "
+        "For the Sobol' analysis, "
+        "it must be generated by the DOE algorithm 'OT_SOBOL_INDICES'. "
         "For the HSIC analysis, "
         "the samples must be independent and distributed "
         "according to the probability distribution of the parameter space, "
@@ -178,7 +301,7 @@ class SensitivityAnalysisNodeInputs(BaseInputs):
         "an optimized Latin Hypercube Sampling or a quasi Monte Carlo sequence "
         "is not suitable. "
         "If ``None``, sample the model over the parameter space. "
-        "The Morris analysis rejects a missing sample or a NaN output, "
+        "The Morris and Sobol' analyses reject a missing sample or a NaN output, "
         "e.g. a failed evaluation of the model, "
         "whereas the HSIC analysis removes the samples with a NaN output.",
     )
@@ -235,10 +358,14 @@ class SensitivityAnalysisNode(BaseCompositeAnalysisNode):
         model = options["model"]
         algo = options["sensitivity_algo"]
         is_morris = algo in _MORRIS_ALGORITHMS
-        if not is_morris and algo not in _HSIC_ALGORITHMS:
-            msg = f"{algo} is not handled."
-            raise ValueError(msg)
-
+        is_sobol = algo in _SOBOL_ALGORITHMS
+        # The settings are validated again,
+        # since they are dumped into a mapping with the options of the analysis node.
+        sensitivity_settings = self.__sensitivity_settings = (
+            get_sensitivity_settings_class(algo)(
+                **(options["sensitivity_settings"] or {})
+            )
+        )
         if model is not None:
             self.result.metadata.model = model.description
 
@@ -261,16 +388,19 @@ class SensitivityAnalysisNode(BaseCompositeAnalysisNode):
                 msg = "Either a model or the result of a DOE must be provided."
                 raise ValueError(msg)
 
-            doe_result = self.__execute_doe(model, is_morris, options)
+            doe_result = self.__execute_doe(model, sensitivity_settings, options)
         else:
             self._sub_analysis_nodes["DOEAnalysisNode"].result = doe_result
 
-        algo_settings = get_algo_settings(
-            doe_result,
-            _MORRIS_DOE_ALGORITHMS if is_morris else _HSIC_DOE_ALGORITHMS,
-            algo,
-        )
-        if not is_morris:
+        if is_morris:
+            doe_algo_names = _MORRIS_DOE_ALGORITHMS
+        elif is_sobol:
+            doe_algo_names = _SOBOL_DOE_ALGORITHMS
+        else:
+            doe_algo_names = _HSIC_DOE_ALGORITHMS
+
+        algo_settings = get_algo_settings(doe_result, doe_algo_names, algo)
+        if not is_morris and not is_sobol:
             _check_plain_lhs(doe_result, algo_settings)
 
         doe_dataset = doe_result.dataset
@@ -287,6 +417,10 @@ class SensitivityAnalysisNode(BaseCompositeAnalysisNode):
                     by_group=False
                 ).items()
             }
+        elif is_sobol:
+            _prepare_sobol_samples(
+                dataset, OT_SOBOL_INDICES_Settings(**algo_settings).eval_second_order
+            )
         else:
             remove_nan_outputs(dataset)
 
@@ -296,7 +430,9 @@ class SensitivityAnalysisNode(BaseCompositeAnalysisNode):
         )
 
         self.result.metadata.report["output_names"] = output_names
-        self.result.indices = self.result.analysis.compute_indices()
+        self.result.indices = self.result.analysis.compute_indices(
+            **sensitivity_settings.get_indices_settings()
+        )
         n_components = self.result.analysis.dataset.variable_names_to_n_components
         self.result.variable_dimensions = {
             name: n_components[name]
@@ -304,37 +440,58 @@ class SensitivityAnalysisNode(BaseCompositeAnalysisNode):
         }
         return self.result
 
+    def _set_options_to_results(self, options: Mapping[str, Any]) -> None:
+        super()._set_options_to_results(options)
+        # The settings of the sensitivity analysis actually used are recorded,
+        # including the default ones.
+        self.result.metadata.settings["sensitivity_settings"] = (
+            self.__sensitivity_settings.model_dump()
+        )
+
     def __execute_doe(
-        self, model: IntegratedModel, is_morris: bool, options: Mapping[str, Any]
+        self,
+        model: IntegratedModel,
+        sensitivity_settings: BaseSensitivityAnalysisSettings,
+        options: Mapping[str, Any],
     ) -> DOEResult:
         """Execute the DOE suitable for the sensitivity analysis.
 
         Args:
             model: The model.
-            is_morris: Whether the sensitivity analysis is a Morris one.
+            sensitivity_settings: The settings of the sensitivity analysis.
             options: The options of the analysis node.
 
         Returns:
             The result of the DOE.
 
         Raises:
-            ValueError: When the number of samples of a HSIC analysis is zero.
+            ValueError: When the number of samples
+                of a HSIC or Sobol' analysis is zero.
         """
         parameter_space = options["parameter_space"]
         n_samples = options["n_samples"]
-        if is_morris:
+        if isinstance(sensitivity_settings, MorrisAnalysisSettings):
             algo = "MorrisDOE"
-            n_samples = n_samples or options["n_replicates"] * (
+            n_samples = n_samples or sensitivity_settings.n_replicates * (
                 parameter_space.dimension + 1
             )
-            algo_settings = {"step": _MORRIS_STEP}
+            algo_settings = {"step": sensitivity_settings.step}
         else:
             if n_samples == 0:
-                msg = "The HSIC analysis requires a number of samples."
+                msg = (
+                    f"The sensitivity analysis {options['sensitivity_algo']!r} "
+                    "requires a number of samples."
+                )
                 raise ValueError(msg)
 
-            algo = "OT_MONTE_CARLO"
-            algo_settings = {}
+            if isinstance(sensitivity_settings, SobolAnalysisSettings):
+                algo = "OT_SOBOL_INDICES"
+                algo_settings = {
+                    "eval_second_order": sensitivity_settings.compute_second_order
+                }
+            else:
+                algo = "OT_MONTE_CARLO"
+                algo_settings = {}
 
         return self._sub_analysis_nodes["DOEAnalysisNode"].execute(
             inputs=DOEInputs(model=model, parameter_space=parameter_space),

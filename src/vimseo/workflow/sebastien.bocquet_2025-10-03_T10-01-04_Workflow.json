@@ -85,7 +85,9 @@
       "n_samples": 0,
       "algo": "OT_OPT_LHS",
       "sensitivity_algo": "MorrisAnalysis",
-      "n_replicates": 5
+      "sensitivity_settings": {
+        "n_replicates": 5
+      }
     },
     "analysis_node_constructor_options": {
       "root_directory": "",

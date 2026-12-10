@@ -88,7 +88,9 @@
       ],
       "n_samples": 10,
       "sensitivity_algo": "MorrisAnalysis",
-      "n_replicates": 5
+      "sensitivity_settings": {
+        "n_replicates": 5
+      }
     }
   }
 ]
