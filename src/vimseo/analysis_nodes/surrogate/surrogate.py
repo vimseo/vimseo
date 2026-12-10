@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Mapping
+from copy import deepcopy
 from typing import TYPE_CHECKING
 from typing import Any
 
@@ -203,6 +204,9 @@ class SurrogateAnalysisNode(BaseCompositeAnalysisNode):
                 output_names=options["output_names"],
                 **options["algo_options"],
             )
+            self.result.qualities = self.__compute_quality(
+                self.result.model.regression_model
+            )
 
         else:  # selection
             LOGGER.info(
@@ -222,6 +226,11 @@ class SurrogateAnalysisNode(BaseCompositeAnalysisNode):
                 )
 
             best_algo = self._selector.select()
+            # The candidates come out of the selection with transformers re-fitted on
+            # the last sub-sample of the resampling (see __compute_quality);
+            # train them again to fit their transformers on the whole dataset.
+            for candidate, _ in self._selector.candidates:
+                candidate.learn()
             self.result.model_name = (
                 f"{model.name}.{self._load_case}.{best_algo.__class__.__name__}"
             )
@@ -232,10 +241,12 @@ class SurrogateAnalysisNode(BaseCompositeAnalysisNode):
             )
 
             self.result.selection_qualities = self._compute_selection_qualities()
-
-        self.result.qualities = self.__compute_quality(
-            self.result.model.regression_model
-        )
+            # The selected algorithm is one of the candidates, whose qualities have
+            # just been computed with the same options: reuse them rather than
+            # training the algorithm again for each resampling method.
+            self.result.qualities = deepcopy(
+                self.result.selection_qualities[best_algo.__class__.__name__]
+            )
 
         return self.result
 
@@ -253,9 +264,15 @@ class SurrogateAnalysisNode(BaseCompositeAnalysisNode):
             )
             quality[qual_mes] = {}
             for eval_meth in self._options["evaluation_methods"]:
+                # The resampling methods of GEMSEO (KFOLDS, LOO, BOOTSTRAP) share the
+                # transformers of the algorithm with their sub-models, which re-fit
+                # them on their own samples: the algorithm would then predict with
+                # transformers fitted on the last sub-sample, i.e. wrongly.
+                transformer = deepcopy(candidate.transformer)
                 quality[qual_mes][eval_meth] = getattr(
                     measure, MEASURE_EVALUTATION_METHOD_NAMES[eval_meth]
                 )(**self._options["evaluation_options"][eval_meth])
+                candidate.transformer = transformer
 
         return quality
 

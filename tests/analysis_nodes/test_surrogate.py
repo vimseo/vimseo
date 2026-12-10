@@ -16,16 +16,23 @@
 from __future__ import annotations
 
 import pytest
+from gemseo import BaseRegressor
 from gemseo.datasets.io_dataset import IODataset
 from gemseo.mlearning.regression.algos.linreg import LinearRegressor
 from numpy import array
+from numpy import linspace
+from numpy import newaxis
 from numpy.testing import assert_allclose
+from numpy.testing import assert_equal
 
 from vimseo.analysis_nodes.base_analysis_node import BaseAnalysisNode
 from vimseo.analysis_nodes.base_result import assert_results_equal
+from vimseo.analysis_nodes.surrogate.surrogate import KFOLDS
 from vimseo.analysis_nodes.surrogate.surrogate import LEARN
 from vimseo.analysis_nodes.surrogate.surrogate import LOO
 from vimseo.analysis_nodes.surrogate.surrogate import SurrogateAnalysisNode
+from vimseo.analysis_nodes.surrogate.surrogate import SurrogateInputs
+from vimseo.analysis_nodes.surrogate.surrogate import SurrogateSettings
 from vimseo.analysis_nodes.surrogate.surrogate_result import SurrogateResult
 from vimseo.api import create_model
 from vimseo.problems.beam_analytic.reference_dataset_builder import (
@@ -140,6 +147,78 @@ def test_mock_model_surrogate_selection(tmp_wd, mock_dataset):
         evaluation_methods=[LOO, LEARN],
     )
     assert isinstance(surrogate_analysis_node.selected_algo, LinearRegressor)
+
+
+@pytest.mark.parametrize(
+    "settings",
+    [
+        {"algo": "RBFRegressor"},
+        {
+            "candidates": {
+                "RBFRegressor": {
+                    "smooth": [0],
+                    "transformer": [dict(BaseRegressor.DEFAULT_TRANSFORMER)],
+                }
+            }
+        },
+    ],
+)
+def test_resampling_quality_keeps_the_surrogate_predictions(tmp_wd, settings):
+    """Check that the resampling quality measures do not alter the surrogate model.
+
+    The sub-models of the GEMSEO resampling methods re-fit the transformers they share
+    with the algorithm on their own samples; the surrogate model would then predict
+    with scalers fitted on the last fold.
+    """
+    dataset = IODataset()
+    # With 8 samples, the last fold leaves out x=1, so that the output scaler
+    # re-fitted by GEMSEO no longer maps the maximum of the outputs.
+    x = linspace(0.0, 1.0, 8)[:, newaxis]
+    dataset.add_variable("x1", x, group_name=IODataset.INPUT_GROUP)
+    dataset.add_variable("y1", 100.0 * x**2, group_name=IODataset.OUTPUT_GROUP)
+
+    result = SurrogateAnalysisNode().execute(
+        inputs=SurrogateInputs(model=MockModel("LC1"), dataset=dataset),
+        settings=SurrogateSettings(evaluation_methods=[KFOLDS, LEARN], **settings),
+    )
+
+    surrogate = result.model.regression_model
+    assert surrogate.transformer
+    # The RBF interpolates its learning samples.
+    assert_allclose(surrogate.predict(x), 100.0 * x**2, atol=1e-8)
+    assert result.qualities["MSEMeasure"][LEARN][0] == pytest.approx(0, abs=1e-12)
+
+
+def test_selection_reuses_the_qualities_of_the_selected_candidate(
+    tmp_wd, mock_dataset, monkeypatch
+):
+    """Check that the qualities of the selected algorithm are those computed for the
+    candidates, not computed again."""
+    compute_quality = SurrogateAnalysisNode._SurrogateAnalysisNode__compute_quality
+    calls = []
+
+    def spy(self, candidate):
+        calls.append(candidate)
+        return compute_quality(self, candidate)
+
+    monkeypatch.setattr(
+        SurrogateAnalysisNode, "_SurrogateAnalysisNode__compute_quality", spy
+    )
+    result = SurrogateAnalysisNode().execute(
+        inputs=SurrogateInputs(model=MockModel("LC1"), dataset=mock_dataset),
+        settings=SurrogateSettings(
+            candidates={
+                "LinearRegressor": {"fit_intercept": [True]},
+                "RBFRegressor": {"smooth": [0.0]},
+            },
+            quality_for_selection=["MSEMeasure", LOO],
+            evaluation_methods=[LOO, LEARN],
+        ),
+    )
+
+    assert isinstance(result.model.regression_model, LinearRegressor)
+    assert len(calls) == 2
+    assert_equal(result.qualities, result.selection_qualities["LinearRegressor"])
 
 
 def test_adding_candidate_algo(tmp_wd):
