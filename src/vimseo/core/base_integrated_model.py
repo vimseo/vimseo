@@ -53,6 +53,8 @@ from strenum import StrEnum
 import vimseo
 from vimseo.analysis_nodes.post_analysis_nodes.plot_parameters import Plot
 from vimseo.analysis_nodes.post_analysis_nodes.plot_parameters import merge_plots
+from vimseo.core.chain_execution import read_chain_output_data
+from vimseo.core.chain_execution import write_chain_job
 from vimseo.core.gemseo_discipline_wrapper import GemseoDisciplineWrapper
 from vimseo.core.load_case_factory import LoadCaseFactory
 from vimseo.core.model_description import ModelDescription
@@ -85,6 +87,7 @@ if TYPE_CHECKING:
 
     from vimseo.core.components.external_software_component import BaseComponent
     from vimseo.core.load_case import LoadCase
+    from vimseo.job_executor.base_executor import JobExecutor
     from vimseo.storage_management.directory_storage import DirectoryArchive
 
 LOGGER = logging.getLogger(__name__)
@@ -232,6 +235,9 @@ class IntegratedModel(GemseoDisciplineWrapper):
     _scratch_manager: DirectoryScratch
     """Storage system for the scratch files."""
 
+    _chain_executor: JobExecutor | None
+    """The job executor running the chain of components in another process, if any."""
+
     job_description: str = ""
     """Free string description of the job to be executed, to be passed as a metadata
     result."""
@@ -375,6 +381,7 @@ class IntegratedModel(GemseoDisciplineWrapper):
 
         self._run_id = ""
         self._analysis_node_run_id = ""
+        self._chain_executor = None
 
         self._datetime = datetime.today()
 
@@ -674,8 +681,7 @@ class IntegratedModel(GemseoDisciplineWrapper):
             discipline._job_directory = self._scratch_manager.job_directory
 
         try:
-            self._chain.execute(input_data)
-            output_data = self._chain.get_output_data()
+            output_data = self._execute_chain(input_data)
 
             end_time = time()
             self._run_time = end_time - start_time
@@ -689,6 +695,66 @@ class IntegratedModel(GemseoDisciplineWrapper):
         self._manage_persistency(output_data)
 
         return output_data
+
+    def _execute_chain(self, input_data: StrKeyMapping) -> StrKeyMapping:
+        """Execute the chain of components, possibly through the chain executor.
+
+        Args:
+            input_data: The input data of the chain.
+
+        Returns:
+            The output data of the chain.
+
+        Raises:
+            ChainExecutionError: When the chain executor could not execute the chain.
+        """
+        if self._chain_executor is None:
+            self._chain.execute(input_data)
+            return self._chain.get_output_data()
+
+        # Absolute, since the chain is executed by another process, possibly on
+        # another machine and from another working directory.
+        job_directory = Path(self._scratch_manager.job_directory).resolve()
+        for discipline in self._chain.disciplines:
+            discipline._job_directory = job_directory
+        write_chain_job(job_directory, self._chain, input_data)
+        self._chain_executor._set_job_options(job_directory)
+        LOGGER.info(
+            "Executing the chain of %s with %s.",
+            self.name,
+            self._chain_executor.__class__.__name__,
+        )
+        self._chain_executor.execute()
+        return read_chain_output_data(job_directory)
+
+    @property
+    def chain_executor(self) -> JobExecutor | None:
+        """The job executor running the chain of components in another process.
+
+        ``None`` when the model executes its chain itself, the default.
+        """
+        return self._chain_executor
+
+    def set_chain_executor(self, job_executor: JobExecutor | None) -> None:
+        """Set the job executor running the chain of components in another process.
+
+        Instead of executing its chain of components itself, the model then writes
+        it with its input data in its scratch job directory, has the job executor run
+        the command ``vimseo_execute_chain`` on this directory (e.g. in a Slurm job,
+        with a :class:`.SlurmChainExecutor`), and reads back the output data of the
+        chain, before archiving the result as usual. The cache, the archive and the
+        metadata are thus handled by the model, in the current process.
+
+        The job executor must run the command of :func:`.get_chain_command`, in the
+        same Python environment, and see the scratch job directory. If it runs no
+        chain to its end (an error in a component, a killed job...), the execution
+        of the model raises a :class:`.ChainExecutionError`.
+
+        Args:
+            job_executor: The job executor, or ``None`` to execute the chain in the
+                current process again.
+        """
+        self._chain_executor = job_executor
 
     def _compute_jacobian(
         self,
@@ -1157,7 +1223,9 @@ class IntegratedModel(GemseoDisciplineWrapper):
         self._scratch_manager.enforce_persistency_policy(result_model)
 
     def _whether_use_scratch_dir(self):
-        return any(d.USE_JOB_DIRECTORY for d in self._chain.disciplines)
+        return self._chain_executor is not None or any(
+            d.USE_JOB_DIRECTORY for d in self._chain.disciplines
+        )
 
     @property
     def archive_manager(self):
