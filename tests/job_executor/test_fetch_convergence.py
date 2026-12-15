@@ -45,7 +45,11 @@ def test_new_lines_of_every_source_are_surfaced(executor, tmp_path, caplog):
     assert "SOLVER[sta] ▓▓ inc 1" in caplog.text
     assert "SOLVER[sta] ▓▓ inc 2" in caplog.text
     assert "[solver msg] residual 1e-3" in caplog.text
-    assert executor._convergence_cursors == {"sta": 2, "msg": 1}
+    # The cursors are the byte offsets of the end of the lines read.
+    assert executor._convergence_cursors == {
+        "sta": len(b"inc 1\ninc 2\n"),
+        "msg": len(b"residual 1e-3\n"),
+    }
 
 
 def test_second_call_only_logs_new_lines(executor, tmp_path, caplog):
@@ -74,7 +78,7 @@ def test_convergence_sources_option_is_honored(executor, tmp_path, caplog):
 
     assert "[solver msg] residual 1e-3" in caplog.text
     assert "sta" not in caplog.text
-    assert executor._convergence_cursors == {"msg": 1}
+    assert executor._convergence_cursors == {"msg": len(b"residual 1e-3\n")}
 
 
 def test_missing_files_are_silent(executor, caplog):
