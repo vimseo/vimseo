@@ -88,11 +88,32 @@ def test_update_options_validates(options):
     assert executor.options["n_cpus"] == 1
 
 
-def test_set_job_options_keeps_the_user_job_options(tmp_path):
-    """Setting the job options does not change the user job options."""
+@pytest.mark.parametrize(
+    ("user_executable", "expected"), [("", "solver.exe"), ("my_solver.exe", None)]
+)
+def test_set_job_options_keeps_the_user_job_options(
+    tmp_path, user_executable, expected
+):
+    """Setting the job options does not change the user job options, and uses the
+    executable of the user, else the default one."""
     executor = _TemplateExecutor("")
     executor.DEFAULT_EXECUTABLE = "solver.exe"
-    executor.update_options(executable="my_solver.exe")
+    executor.update_options(executable=user_executable)
     executor._set_job_options(tmp_path)
-    assert executor._job_options["executable"] == "solver.exe"
-    assert executor.options["executable"] == "my_solver.exe"
+    assert executor._job_options["executable"] == (expected or user_executable)
+    assert executor.options["executable"] == user_executable
+
+
+def test_execute_discards_the_state_of_the_previous_run(monkeypatch):
+    """The convergence cursors of the previous run are discarded."""
+    executor = _TemplateExecutor("")
+    executor._job_options = {}
+    executor._convergence_cursors = {"sta": 42}
+    cursors = []
+    monkeypatch.setattr(
+        executor,
+        "_execute_external_software",
+        lambda cmd, check: cursors.append(dict(executor._convergence_cursors)),
+    )
+    executor.execute()
+    assert cursors == [{}]
