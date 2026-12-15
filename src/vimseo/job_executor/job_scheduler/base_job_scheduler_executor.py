@@ -125,9 +125,16 @@ class BaseJobSchedulerExecutor(JobExecutor):
             options: The options to write the command card.
         """
 
-    @abstractmethod
     def _read_n_available_tokens(self, lic_info_file_path: Path):
-        """Get the number of available license tokens."""
+        """Get the number of available license tokens.
+
+        Only an executor of a software under license implements it.
+
+        Raises:
+            NotImplementedError: When the executor manages no license.
+        """
+        msg = f"{self.__class__.__name__} does not manage license tokens."
+        raise NotImplementedError(msg)
 
     def _copy_back_output_files(self) -> None:
         """Copy back the job output files.
@@ -143,9 +150,11 @@ class BaseJobSchedulerExecutor(JobExecutor):
                         self._job_directory,
                     )
 
-    @abstractmethod
     def _get_n_available_tokens(self, job_directory: Path):
-        """Get the number of available license tokens."""
+        """Get the number of available license tokens.
+
+        Only an executor of a software under license uses it.
+        """
         subprocess.check_call(
             self._LICENSE_SERVER_INFO_REQUEST,
             cwd=job_directory,

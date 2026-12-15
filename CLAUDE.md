@@ -107,6 +107,15 @@ VIMSEO is a VV&UQ (Verification, Validation & Uncertainty Quantification) framew
 - **`PreRunPostModel`** ([pre_run_post_model.py](src/vimseo/core/pre_run_post_model.py)): Chains a pre-processor, run-processor, and post-processor. Component class names follow the convention `{Family}_{LoadCase}` (e.g., `PreStraightBeam_Cantilever`). This is why the ruff `N801` rule (CapWords) is disabled.
 - **`BaseDisciplineModel`** ([base_discipline_model.py](src/vimseo/core/base_discipline_model.py)): Wraps a single GEMSEO `Discipline` directly.
 
+`IntegratedModel.set_chain_executor(executor)` runs the whole chain of components in
+another process, e.g. a Slurm job with `SlurmChainExecutor`
+([job_scheduler/slurm_chain_executor.py](src/vimseo/job_executor/job_scheduler/slurm_chain_executor.py)):
+the chain and its inputs are pickled in the scratch job directory, run by
+`vimseo_execute_chain` ([chain_execution.py](src/vimseo/core/chain_execution.py)), and the
+outputs read back; cache, archive and metadata stay in the current process. `SlurmExecutor`
+submits any command to a generic Slurm cluster; `SlurmAbaqus` of vimseo-abaqus is tuned
+for Calmip.
+
 A `LoadCase` encapsulates the boundary conditions and parameters for a model run. Models are discovered via `ModelFactory` (GEMSEO plugin mechanism, registered via the `gemseo_plugins` entry point in `pyproject.toml`).
 
 ### Analysis nodes layer (`src/vimseo/analysis_nodes/`)
@@ -205,6 +214,7 @@ All settings classes inherit from `BaseSettings` (Pydantic `BaseModel` with `ext
 | `workflow_executor` | `vimseo.workflow.workflow_executor:main` |
 | `dashboard_mlflow` | `vimseo.storage_management.mlflow_ui_entry_point:main` |
 | `vimseo_wrap` | `vimseo.core.declarative_model:main` |
+| `vimseo_execute_chain` | `vimseo.core.chain_execution_entry_point:main` |
 | `visualize_analysis_node_result` | `vimseo.analysis_nodes.visualize_analysis_node_result:main` |
 
 ### Test structure
