@@ -332,7 +332,6 @@ class JobExecutor(metaclass=GoogleDocstringInheritanceMeta):
                 except queue.Empty:
                     return
 
-        self._convergence_cursors = {}
         live_tail = activate_convergence_fetching and self._user_job_options.get(
             "convergence_live_tail", False
         )
