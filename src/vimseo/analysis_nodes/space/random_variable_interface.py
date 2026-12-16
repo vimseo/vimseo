@@ -143,11 +143,16 @@ def add_random_variable_interface(
                 **parameters,
             )
         else:
+            # A random vector takes a value per component of each parameter,
+            # or a single value for all the components, given as a list too.
             parameter_space.add_random_vector(
                 variable_name,
                 size=size,
                 distribution=distribution_name,
-                **parameters,
+                **{
+                    name: value if isinstance(value, list) else [value]
+                    for name, value in parameters.items()
+                },
             )
         if settings.name == "Weibull":
             # gemseo's ``OTWeibullDistribution`` always builds a WeibullMin (or

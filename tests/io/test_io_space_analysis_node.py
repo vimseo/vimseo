@@ -209,3 +209,38 @@ def test_write_vector_with_truncation(tmp_wd):
         lower_bound=model_lower,
         upper_bound=model_upper,
     )
+
+
+def test_read_legacy_file():
+    """Check that a file written by the private gemseo fork is read with the bounds
+    of its distributions, given as ``minimum`` and ``maximum``."""
+    parameter_space = (
+        SpaceAnalysisNodeFileIO()
+        .read(IO_DATA_DIR / "space_analysis_node" / "space_analysis_node_result.json")
+        .parameter_space
+    )
+    marginal = parameter_space.distributions["x"].marginals[0]
+    assert marginal.vimseo_settings.lower == pytest.approx(0.475)
+    assert marginal.vimseo_settings.upper == pytest.approx(0.525)
+    assert parameter_space.distributions["x"].math_lower_bound == pytest.approx([0.475])
+    assert parameter_space.distributions["x"].math_upper_bound == pytest.approx([0.525])
+
+
+def test_vector_with_scalar_parameters(tmp_wd):
+    """Check that a vector variable can be defined with a value of each parameter
+    common to all its components, and written and read back."""
+    parameter_space = ParameterSpace()
+    add_random_variable_interface(
+        parameter_space,
+        "x3",
+        DistributionParameters(name="Normal", mu=1.5, sigma=0.2),
+        size=3,
+    )
+    assert parameter_space.get_size("x3") == 3
+    result = SpaceAnalysisNodeResult()
+    result.parameter_space = parameter_space
+    SpaceAnalysisNodeFileIO().write(result, file_base_name="result")
+    read_space = SpaceAnalysisNodeFileIO().read("result.json").parameter_space
+    for marginal in read_space.distributions["x3"].marginals:
+        assert marginal.vimseo_settings.mu == pytest.approx(1.5)
+        assert marginal.vimseo_settings.sigma == pytest.approx(0.2)
