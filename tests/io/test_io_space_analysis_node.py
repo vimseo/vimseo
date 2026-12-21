@@ -55,18 +55,11 @@ def test_read(from_buffer, as_byte):
     with open(file_path) as f:
         for variable_name, options in json.load(f)["parameter_space"].items():
             distribution_settings = DistributionParameters(**options).model_dump()
-            if "parameters" in distribution_settings:
-                check_distribution(
-                    result.parameter_space,
-                    variable_name,
-                    parameters=distribution_settings["parameters"],
-                )
-            else:
-                check_distribution(
-                    result.parameter_space,
-                    variable_name,
-                    **distribution_settings,
-                )
+            check_distribution(
+                result.parameter_space,
+                variable_name,
+                **distribution_settings,
+            )
 
 
 def test_write(tmp_wd):
