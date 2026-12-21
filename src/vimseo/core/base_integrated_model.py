@@ -45,7 +45,9 @@ from gemseo.post.dataset.scatter_plot_matrix import ScatterMatrix
 from matplotlib.image import imread
 from matplotlib.pyplot import imshow
 from numpy import array
+from numpy import array_equal
 from numpy import asarray
+from numpy import atleast_1d
 from numpy import inf
 from pandas import DataFrame
 from strenum import StrEnum
@@ -53,6 +55,7 @@ from strenum import StrEnum
 import vimseo
 from vimseo.analysis_nodes.post_analysis_nodes.plot_parameters import Plot
 from vimseo.analysis_nodes.post_analysis_nodes.plot_parameters import merge_plots
+from vimseo.core.context_inputs import ContextInputNames
 from vimseo.core.gemseo_discipline_wrapper import GemseoDisciplineWrapper
 from vimseo.core.load_case_factory import LoadCaseFactory
 from vimseo.core.model_description import ModelDescription
@@ -81,6 +84,7 @@ if TYPE_CHECKING:
     from gemseo.caches.hdf5_cache import HDF5Cache
     from gemseo.core.discipline.discipline_data import DisciplineData
     from gemseo.typing import StrKeyMapping
+    from numpy import ndarray
     from plotly.graph_objs import Figure
 
     from vimseo.core.components.external_software_component import BaseComponent
@@ -287,6 +291,14 @@ class IntegratedModel(GemseoDisciplineWrapper):
     """A brief description of the model (purpose, range of application, hypothesis,
     limitations, similar models)."""
 
+    VERSION: ClassVar[str] = ""
+    """The version of the model, to be changed when the results of the model change.
+
+    It is the read-only input ``model_version`` of the model. So the results cached with
+    another version are not used, and the archived simulations can be filtered by
+    version. If empty, the model does not have this input. A subclass inherits the
+    version of its parent class unless it declares its own."""
+
     NUMERICAL_VARIABLE_NAMES: ClassVar[Sequence[str]] = []
     """The input variable names which are numerical parameters."""
 
@@ -332,12 +344,19 @@ class IntegratedModel(GemseoDisciplineWrapper):
         )
 
     def __init_subclass__(cls, **kwargs):
-        """Reject the models still declaring the removed ``CURVES`` attribute.
+        """Check the class attributes of the model.
 
         Raises:
-            AttributeError: When the model declares ``CURVES``.
+            AttributeError: When the model declares the removed attribute ``CURVES``.
+            TypeError: When the version of the model is not a string.
         """
         super().__init_subclass__(**kwargs)
+        if not isinstance(cls.VERSION, str):
+            msg = (
+                f"The class attribute VERSION of {cls.__name__} must be a string, "
+                f"not {cls.VERSION!r}."
+            )
+            raise TypeError(msg)
         if "CURVES" in cls.__dict__:
             msg = (
                 f"The class attribute CURVES of {cls.__name__} has been replaced by "
@@ -441,6 +460,9 @@ class IntegratedModel(GemseoDisciplineWrapper):
         if MetaDataNames.error_code.value in self.input_grammar:
             del self.input_grammar[MetaDataNames.error_code.value]
         self.default_input_data = self._chain.default_input_data
+        self._context_input_data = self.__create_context_input_data()
+        self.input_grammar.update_from_data(self._context_input_data)
+        self.default_input_data.update(self._context_input_data)
         for name in self.input_grammar.names:
             self.input_grammar.required_names.add(name)
 
@@ -522,6 +544,46 @@ class IntegratedModel(GemseoDisciplineWrapper):
         # executions of the model instance.
         self._chain.exec_time = 0.0
 
+    def __create_context_input_data(self) -> dict[str, ndarray]:
+        """Create the values of the context inputs, see :mod:`.context_inputs`.
+
+        Raises:
+            ValueError: If a component already has an input with the same name.
+        """
+        if not self.VERSION:
+            return {}
+        name = ContextInputNames.model_version.value
+        if name in self.input_grammar:
+            msg = (
+                f"The model {self.name} declares a VERSION, but its components already "
+                f"have an input named '{name}'."
+            )
+            raise ValueError(msg)
+        return {name: array([self.VERSION])}
+
+    def __check_context_inputs(self, input_data: StrKeyMapping) -> None:
+        """Check that the context inputs have the values set by the model.
+
+        Args:
+            input_data: The input data passed to the model, completed by its default
+                input data.
+
+        Raises:
+            RuntimeError: If a context input has another value. It is not a
+                ``ValueError``, since a GEMSEO DOE skips the samples raising it.
+        """
+        for name, value in self._context_input_data.items():
+            # The name of the input in a process with namespaces, e.g. a calibration.
+            name = self.input_grammar.to_namespaced.get(name, name)
+            passed_value = input_data.get(name, self.default_input_data.get(name))
+            if not array_equal(atleast_1d(passed_value), value):
+                msg = (
+                    f"The input '{name}' of the model {self.name} is read-only: its "
+                    f"value is {value.tolist()}, not {passed_value!r}. It tells which "
+                    f"model computes the results."
+                )
+                raise RuntimeError(msg)
+
     def _set_differentiated_names(self, component_with_jacobian):
         self._differentiated_input_names = (
             component_with_jacobian._differentiated_input_names
@@ -546,6 +608,7 @@ class IntegratedModel(GemseoDisciplineWrapper):
             self.load_case,
             self.get_dataflow(),
             default_inputs_by_group,
+            version=self.VERSION,
         )
 
     @property
@@ -591,6 +654,14 @@ class IntegratedModel(GemseoDisciplineWrapper):
         )
 
     @property
+    def context_variable_names(self) -> list[str]:
+        """The names of the read-only input variables which tell what the model is.
+
+        See :mod:`.context_inputs`.
+        """
+        return list(self._context_input_data)
+
+    @property
     def geometrical_variable_names(self):
         """The input variable names which are geometrical parameters."""
         return copy([
@@ -601,6 +672,7 @@ class IntegratedModel(GemseoDisciplineWrapper):
                 self.material_variable_names
                 + self.numerical_variable_names
                 + self.boundary_condition_variable_names
+                + self.context_variable_names
             )
         ])
 
@@ -631,6 +703,7 @@ class IntegratedModel(GemseoDisciplineWrapper):
         self,
         input_data: StrKeyMapping = READ_ONLY_EMPTY_DICT,
     ) -> DisciplineData:
+        self.__check_context_inputs(input_data)
         output_data = super().execute(input_data)
         # Done here and not in ``_run``, which is skipped when the outputs are
         # retrieved from the cache: the simulation is used by the analysis node all the same.

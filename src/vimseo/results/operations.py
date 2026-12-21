@@ -28,6 +28,7 @@ from typing import Any
 
 from pandas import DataFrame
 
+from vimseo.core.context_inputs import ContextInputNames
 from vimseo.results.query import apply_query
 
 if TYPE_CHECKING:
@@ -39,6 +40,9 @@ INPUT_PREFIX = "inputs."
 
 OUTPUT_PREFIX = "outputs."
 """The prefix of the columns of the outputs."""
+
+UNKNOWN = "unknown"
+"""The value of a context input for the runs which do not have it."""
 
 FINISHED = "FINISHED"
 """The status of a successful run."""
@@ -102,6 +106,9 @@ def filter_summaries(
 def get_varying_inputs(summaries: DataFrame, ignored: Iterable[str] = ()) -> DataFrame:
     """Return the inputs taking several values.
 
+    A run without the value of a context input, e.g. the version of its model, is not
+    equivalent to the others: the missing value counts as a value.
+
     Args:
         summaries: The summaries.
         ignored: The names of the inputs to ignore.
@@ -112,9 +119,13 @@ def get_varying_inputs(summaries: DataFrame, ignored: Iterable[str] = ()) -> Dat
     """
     rows = {}
     for column in get_input_columns(summaries, ignored):
-        values = summaries[column].dropna().unique().tolist()
+        name = column[len(INPUT_PREFIX) :]
+        values = summaries[column]
+        if name in set(ContextInputNames) and values.notna().any():
+            values = values.fillna(UNKNOWN)
+        values = values.dropna().unique().tolist()
         if len(values) > 1:
-            rows[column[len(INPUT_PREFIX) :]] = {
+            rows[name] = {
                 "n_values": len(values),
                 "values": sorted(values, key=_sort_key),
             }

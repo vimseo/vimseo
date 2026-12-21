@@ -54,5 +54,8 @@ class ModelComposition(IntegratedModel):
             **options,
         )
 
+        # The context inputs of the base model are inputs of its component.
+        self._context_input_data.update(model._context_input_data)
+
         self._LOAD_CASE_DOMAIN = model._LOAD_CASE_DOMAIN
         self.PLOTS = model.PLOTS
