@@ -264,7 +264,7 @@ class DirectoryArchive(BaseArchiveManager):
         if src_dir == "":
             return
 
-        for file_name in self._persistent_file_names:
+        for file_name in self.persistent_file_names:
             target = src_dir / file_name
             if target.is_file():
                 shutil.copy(str(target), str(self._job_directory))

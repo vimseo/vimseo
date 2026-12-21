@@ -27,7 +27,9 @@ from vimseo.core.model_metadata import MetaDataNames
 from vimseo.problems.mock.mock_model_persistent.mock_model_persistent import (
     MockComponentStandalonePersistent_LC1,
 )
+from vimseo.storage_management import directory_storage
 from vimseo.storage_management.base_storage_manager import PersistencyPolicy
+from vimseo.storage_management.directory_storage import DirectoryArchive
 
 
 @pytest.mark.parametrize("persistency_policy", list(PersistencyPolicy))
@@ -283,6 +285,57 @@ def test_persistent_file_names(tmp_wd):
     model.EXTRA_INPUT_GRAMMAR_CHECK = True
     model.execute()
     assert model.archive_manager.persistent_file_names == ["Pyramid.vtk"]
+
+
+@pytest.mark.parametrize("archive_manager", ["DirectoryArchive", "MlflowArchive"])
+def test_field_files_of_several_executions(tmp_wd, monkeypatch, archive_manager):
+    """Check that the field files of an execution are archived once, whatever the
+    previous executions of the model."""
+    if archive_manager == "MlflowArchive":
+        pytest.importorskip("mlflow")
+    model = create_model("MockModelFields", "LC1", archive_manager=archive_manager)
+    model.EXTRA_INPUT_GRAMMAR_CHECK = True
+    model.set_cache(Discipline.CacheType.NONE)
+
+    copied_file_names = []
+    if archive_manager == "DirectoryArchive":
+        module, name = directory_storage.shutil, "copy"
+    else:
+        module, name = model.archive_manager._mlflow_client, "log_artifact"
+    copy = getattr(module, name)
+
+    def spy(*args):
+        # The source of the copy is the first path of a VTK file.
+        file_name = next(Path(arg).name for arg in args if str(arg).endswith(".vtk"))
+        copied_file_names.append(file_name)
+        return copy(*args)
+
+    for _ in range(3):
+        copied_file_names.clear()
+        with monkeypatch.context() as context:
+            context.setattr(module, name, spy)
+            output_data = model.execute()
+        assert copied_file_names == ["Pyramid.vtk"]
+        assert list(output_data[MetaDataNames.persistent_result_files]) == [
+            "Pyramid.vtk"
+        ]
+        assert model.archive_manager.persistent_file_names == ["Pyramid.vtk"]
+
+
+def test_job_file_names(tmp_wd):
+    """Check that the files of a job replace the ones of the previous job, contrary to
+    the files archived for every job, and that a file is given once."""
+    archive_manager = DirectoryArchive(
+        PersistencyPolicy.DELETE_NEVER,
+        "model",
+        "load_case",
+        persistent_file_names=["a.txt"],
+    )
+    archive_manager._set_job_file_names(["field_1.vtk", "a.txt"])
+    assert archive_manager.persistent_file_names == ["a.txt", "field_1.vtk"]
+    archive_manager.add_persistent_file_names(["b.txt"])
+    archive_manager._set_job_file_names(["field_2.vtk"])
+    assert archive_manager.persistent_file_names == ["a.txt", "b.txt", "field_2.vtk"]
 
 
 def test_copy_of_fields(tmp_wd):
