@@ -46,10 +46,16 @@ if TYPE_CHECKING:
 _JSON_PREFIX = "__vimseo_json__:"
 """The prefix of the strings holding a value encoded in JSON, which is always ASCII."""
 
+_JSON_ITEM_PREFIX = "__vimseo_json_item__:"
+"""The prefix of the strings holding a dictionary which is an item of an array."""
+
 
 def _encode_string(value: str) -> str:
     """Return a string that an HDF5 file can store."""
-    if value.isascii() and not value.startswith(_JSON_PREFIX):
+    if value.isascii() and not value.startswith((
+        _JSON_PREFIX,
+        _JSON_ITEM_PREFIX,
+    )):
         return value
     return f"{_JSON_PREFIX}{json.dumps(value)}"
 
@@ -60,6 +66,19 @@ def _to_builtin(value: Any) -> Any:
         return value.tolist()
     msg = f"{type(value).__name__} is not JSON serializable"
     raise TypeError(msg)
+
+
+def _encode_mapping(name: str, value: Mapping[str, Any]) -> str:
+    """Convert a dictionary to its unique text in JSON.
+
+    Raises:
+        TypeError: If it holds a value which cannot be stored.
+    """
+    try:
+        return json.dumps(value, sort_keys=True, default=_to_builtin)
+    except TypeError as error:
+        msg = f"The variable '{name}' cannot be stored in the model cache: {error}."
+        raise TypeError(msg) from error
 
 
 def _encode(name: str, value: Any) -> Any:
@@ -76,12 +95,7 @@ def _encode(name: str, value: Any) -> Any:
         TypeError: If the value cannot be stored.
     """
     if isinstance(value, Mapping):
-        try:
-            encoded_value = json.dumps(value, sort_keys=True, default=_to_builtin)
-        except TypeError as error:
-            msg = f"The variable '{name}' cannot be stored in the model cache: {error}."
-            raise TypeError(msg) from error
-        return array([f"{_JSON_PREFIX}{encoded_value}"])
+        return array([f"{_JSON_PREFIX}{_encode_mapping(name, value)}"])
 
     if isinstance(value, str):
         return _encode_string(value)
@@ -91,9 +105,14 @@ def _encode(name: str, value: Any) -> Any:
         if all(isinstance(item, str) for item in items):
             # A new array has the shortest type holding the strings.
             return array([_encode_string(item) for item in items]).reshape(value.shape)
+        if all(isinstance(item, Mapping) for item in items):
+            return array([
+                f"{_JSON_ITEM_PREFIX}{_encode_mapping(name, item)}" for item in items
+            ]).reshape(value.shape)
         msg = (
             f"The variable '{name}' cannot be stored in the model cache: "
-            f"its array holds objects which are not all strings."
+            f"its array holds objects which are neither all strings nor all "
+            f"dictionaries."
         )
         raise TypeError(msg)
 
@@ -109,6 +128,9 @@ def _decode(value: Any) -> Any:
 
     if isinstance(value, ndarray) and value.dtype.kind == "U":
         items = value.ravel().tolist()
+        if items and all(item.startswith(_JSON_ITEM_PREFIX) for item in items):
+            items = [json.loads(item.removeprefix(_JSON_ITEM_PREFIX)) for item in items]
+            return array(items, dtype=object).reshape(value.shape)
         if any(item.startswith(_JSON_PREFIX) for item in items):
             items = [_decode(item) for item in items]
             if isinstance(items[0], dict):

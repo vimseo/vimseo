@@ -42,7 +42,10 @@ OUTPUT_PREFIX = "outputs."
 """The prefix of the columns of the outputs."""
 
 UNKNOWN = "unknown"
-"""The value of a context input for the runs which do not have it."""
+"""The value of an input for the runs which do not have it."""
+
+_MODEL_COLUMNS = ("analysis_node_name", "model_name", "load_case")
+"""The columns telling which runs should have the same inputs."""
 
 FINISHED = "FINISHED"
 """The status of a successful run."""
@@ -106,8 +109,9 @@ def filter_summaries(
 def get_varying_inputs(summaries: DataFrame, ignored: Iterable[str] = ()) -> DataFrame:
     """Return the inputs taking several values.
 
-    A run without the value of a context input, e.g. the version of its model, is not
-    equivalent to the others: the missing value counts as a value.
+    A run without the value of an input that other runs of the same model have, e.g. an
+    argument of its constructor, is not equivalent to them: the missing value counts as
+    a value. So does a missing version, whatever the model.
 
     Args:
         summaries: The summaries.
@@ -117,12 +121,20 @@ def get_varying_inputs(summaries: DataFrame, ignored: Iterable[str] = ()) -> Dat
         One row per varying input, indexed by its name, with the number of its values
         and the sorted values.
     """
+    group_columns = [name for name in _MODEL_COLUMNS if name in summaries.columns]
     rows = {}
     for column in get_input_columns(summaries, ignored):
         name = column[len(INPUT_PREFIX) :]
         values = summaries[column]
-        if name in set(ContextInputNames) and values.notna().any():
-            values = values.fillna(UNKNOWN)
+        is_missing = values.isna()
+        if is_missing.any() and not is_missing.all():
+            if name not in set(ContextInputNames) and group_columns:
+                is_missing &= (
+                    (~is_missing)
+                    .groupby([summaries[column] for column in group_columns])
+                    .transform("any")
+                )
+            values = values.astype(object).mask(is_missing, UNKNOWN)
         values = values.dropna().unique().tolist()
         if len(values) > 1:
             rows[name] = {
@@ -239,7 +251,11 @@ def to_dataset(summaries: DataFrame, variable_names: Iterable[str] = ()):
             ):
                 continue
             values = summaries[column]
-            if values.map(lambda value: isinstance(value, (int, float))).all():
+            if values.map(
+                lambda value: (
+                    isinstance(value, (int, float)) and not isinstance(value, bool)
+                )
+            ).all():
                 dataset.add_variable(
                     name, values.to_numpy(dtype=float)[:, None], group_name=group
                 )

@@ -15,13 +15,10 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from collections.abc import Mapping
 from typing import Any
 
 from strenum import StrEnum
-
-if TYPE_CHECKING:
-    from collections.abc import Mapping
 
 
 class MetricVariableType(StrEnum):
@@ -33,20 +30,20 @@ class MetricVariableType(StrEnum):
 
 
 def decapsulate_length_one_array(data: Mapping[str, Any]):
-    """Convert length one array to its value."""
+    """Convert length one array to its value.
+
+    The dictionaries are unchanged.
+    """
     data = data.copy()
 
     # de-capsulate useless arrays to scalars
-    # data = decapsulate_length_one_array(data)
     for k in data:
         # TODO use better condition to check for sequence (see mlflow_tracking sandbox)
-        if hasattr(data[k], "__len__") and len(data[k]) == 1:
+        if (
+            hasattr(data[k], "__len__")
+            and not isinstance(data[k], Mapping)
+            and len(data[k]) == 1
+        ):
             data[k] = data[k][0]
-
-    # cast original types into standard JSON serializable
-    for k in data:
-        if isinstance(data[k], dict):
-            # recursivity on encapsulated dicts
-            data[k] = encode_model_data(data[k])  # ruff: ignore[undefined-name]
 
     return data

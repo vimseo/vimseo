@@ -49,9 +49,7 @@ from gemseo.post.dataset.scatter_plot_matrix import ScatterMatrix
 from matplotlib.image import imread
 from matplotlib.pyplot import imshow
 from numpy import array
-from numpy import array_equal
 from numpy import asarray
-from numpy import atleast_1d
 from numpy import inf
 from pandas import DataFrame
 from strenum import StrEnum
@@ -59,7 +57,11 @@ from strenum import StrEnum
 import vimseo
 from vimseo.analysis_nodes.post_analysis_nodes.plot_parameters import Plot
 from vimseo.analysis_nodes.post_analysis_nodes.plot_parameters import merge_plots
+from vimseo.core.constructor_inputs import pop_constructor_arguments
+from vimseo.core.constructor_inputs import record_constructor_arguments
 from vimseo.core.context_inputs import ContextInputNames
+from vimseo.core.context_inputs import is_same_value
+from vimseo.core.context_inputs import to_input_value
 from vimseo.core.gemseo_discipline_wrapper import GemseoDisciplineWrapper
 from vimseo.core.load_case_factory import LoadCaseFactory
 from vimseo.core.model_cache import ModelCache
@@ -303,6 +305,18 @@ class IntegratedModel(GemseoDisciplineWrapper):
     version. If empty, the model does not have this input. A subclass inherits the
     version of its parent class unless it declares its own."""
 
+    CONSTRUCTOR_INPUT_NAMES: ClassVar[Sequence[str]] = ()
+    """The names of the arguments of the constructor which change the results.
+
+    They are read-only inputs of the model, whose values are the ones given to the
+    constructor, or their default values. So the results cached with another value are
+    not used, and the archived simulations can be filtered by them. To compare several
+    values, create one model per value; to vary a parameter in an analysis, make it an
+    input of a component instead.
+
+    An argument is a number, a string, a boolean, a path, a sequence of them or a
+    dictionary, which is the item of an array of length one."""
+
     NUMERICAL_VARIABLE_NAMES: ClassVar[Sequence[str]] = []
     """The input variable names which are numerical parameters."""
 
@@ -352,7 +366,8 @@ class IntegratedModel(GemseoDisciplineWrapper):
 
         Raises:
             AttributeError: When the model declares the removed attribute ``CURVES``.
-            TypeError: When the version of the model is not a string.
+            TypeError: When the version of the model is not a string, or the names of
+                its constructor inputs are not a sequence of strings.
         """
         super().__init_subclass__(**kwargs)
         if not isinstance(cls.VERSION, str):
@@ -361,6 +376,15 @@ class IntegratedModel(GemseoDisciplineWrapper):
                 f"not {cls.VERSION!r}."
             )
             raise TypeError(msg)
+        names = cls.CONSTRUCTOR_INPUT_NAMES
+        if isinstance(names, str) or not all(isinstance(name, str) for name in names):
+            msg = (
+                f"The class attribute CONSTRUCTOR_INPUT_NAMES of {cls.__name__} must be "
+                f"a sequence of strings, not {names!r}."
+            )
+            raise TypeError(msg)
+        if names:
+            record_constructor_arguments(cls, IntegratedModel)
         if "CURVES" in cls.__dict__:
             msg = (
                 f"The class attribute CURVES of {cls.__name__} has been replaced by "
@@ -548,22 +572,52 @@ class IntegratedModel(GemseoDisciplineWrapper):
         # executions of the model instance.
         self._chain.exec_time = 0.0
 
+    def _get_constructor_arguments(self) -> dict[str, Any]:
+        """Return the arguments which can be named in ``CONSTRUCTOR_INPUT_NAMES``."""
+        return pop_constructor_arguments(self)
+
     def __create_context_input_data(self) -> dict[str, ndarray]:
         """Create the values of the context inputs, see :mod:`.context_inputs`.
 
         Raises:
-            ValueError: If a component already has an input with the same name.
+            TypeError: If the value of an argument of the constructor cannot be an
+                input.
+            ValueError: If a component already has an input with the same name, or a
+                name is not the one of an argument of the constructor.
         """
-        if not self.VERSION:
-            return {}
-        name = ContextInputNames.model_version.value
-        if name in self.input_grammar:
-            msg = (
-                f"The model {self.name} declares a VERSION, but its components already "
-                f"have an input named '{name}'."
-            )
-            raise ValueError(msg)
-        return {name: array([self.VERSION])}
+        data = {}
+        if self.VERSION:
+            name = ContextInputNames.model_version.value
+            if name in self.input_grammar:
+                msg = (
+                    f"The model {self.name} declares a VERSION, but its components "
+                    f"already have an input named '{name}'."
+                )
+                raise ValueError(msg)
+            data[name] = array([self.VERSION])
+
+        arguments = self._get_constructor_arguments()
+        for name in self.CONSTRUCTOR_INPUT_NAMES:
+            prefix = f"The constructor input '{name}' of the model {self.name}"
+            if name in self.input_grammar or name in data:
+                msg = f"{prefix} is already an input of the model."
+                raise ValueError(msg)
+            if name not in arguments:
+                msg = (
+                    f"{prefix} is not an argument of its constructor. Name it in the "
+                    f"signature of the constructor, or in the options of the discipline."
+                )
+                raise ValueError(msg)
+            try:
+                data[name] = to_input_value(arguments[name])
+            except TypeError as error:
+                msg = (
+                    f"{prefix} cannot be an input: {error}. Its value is "
+                    f"{arguments[name]!r}; it must be a number, a string, a boolean, a "
+                    f"path, a sequence of them or a dictionary."
+                )
+                raise TypeError(msg) from error
+        return data
 
     def __check_context_inputs(self, input_data: StrKeyMapping) -> None:
         """Check that the context inputs have the values set by the model.
@@ -580,11 +634,11 @@ class IntegratedModel(GemseoDisciplineWrapper):
             # The name of the input in a process with namespaces, e.g. a calibration.
             name = self.input_grammar.to_namespaced.get(name, name)
             passed_value = input_data.get(name, self.default_input_data.get(name))
-            if not array_equal(atleast_1d(passed_value), value):
+            if not is_same_value(value, passed_value):
                 msg = (
                     f"The input '{name}' of the model {self.name} is read-only: its "
-                    f"value is {value.tolist()}, not {passed_value!r}. It tells which "
-                    f"model computes the results."
+                    f"value is {value.tolist()}, not {passed_value!r}. It tells which model "
+                    f"computes the results: create another model to change it."
                 )
                 raise RuntimeError(msg)
 

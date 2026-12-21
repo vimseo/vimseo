@@ -17,6 +17,7 @@ from __future__ import annotations
 
 from copy import deepcopy
 from typing import TYPE_CHECKING
+from typing import Any
 from typing import ClassVar
 
 from numpy import atleast_1d
@@ -28,6 +29,7 @@ from vimseo.core.components.discipline_wrapper_component import (
 from vimseo.core.model_settings import IntegratedModelSettings
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
     from pathlib import Path
 
     from gemseo.core.discipline import Discipline
@@ -50,6 +52,13 @@ class BaseDisciplineModel(IntegratedModel):
 
     _DISCIPLINE: ClassVar[Discipline | None] = None
     _EXPECTED_LOAD_CASE: ClassVar[str] = ""
+
+    _DISCIPLINE_OPTIONS: ClassVar[Mapping[str, Any]] = {}
+    """The arguments given to the constructor of ``_DISCIPLINE``.
+
+    The discipline is already created, so its arguments are only known from this
+    attribute. It is only used to name some of them in ``CONSTRUCTOR_INPUT_NAMES``.
+    """
 
     _INPUT_GRAMMAR_FILE: ClassVar[Path | str] = ""
     """The path to a JSON grammar file replacing the input grammar of the discipline.
@@ -115,3 +124,6 @@ class BaseDisciplineModel(IntegratedModel):
             material=material,
             **options,
         )
+
+    def _get_constructor_arguments(self) -> dict[str, Any]:
+        return {**self._DISCIPLINE_OPTIONS, **super()._get_constructor_arguments()}
