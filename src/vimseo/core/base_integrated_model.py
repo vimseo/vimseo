@@ -30,6 +30,7 @@ from re import match
 from subprocess import CalledProcessError
 from time import time
 from typing import TYPE_CHECKING
+from typing import Any
 from typing import ClassVar
 
 import numpy as np
@@ -55,6 +56,7 @@ from vimseo.analysis_nodes.post_analysis_nodes.plot_parameters import Plot
 from vimseo.analysis_nodes.post_analysis_nodes.plot_parameters import merge_plots
 from vimseo.core.gemseo_discipline_wrapper import GemseoDisciplineWrapper
 from vimseo.core.load_case_factory import LoadCaseFactory
+from vimseo.core.model_cache import ModelCache
 from vimseo.core.model_description import ModelDescription
 from vimseo.core.model_metadata import DEFAULT_METADATA
 from vimseo.core.model_metadata import MetaData
@@ -1163,6 +1165,23 @@ class IntegratedModel(GemseoDisciplineWrapper):
     def archive_manager(self):
         """The archive manager."""
         return self._archive_manager
+
+    def set_cache(
+        self,
+        cache_type: CacheType,
+        tolerance: float = 0.0,
+        **kwargs: Any,
+    ) -> None:
+        if cache_type != CacheType.HDF5:
+            super().set_cache(cache_type, tolerance=tolerance, **kwargs)
+            return
+        kwargs.setdefault("hdf_node_path", self.name)
+        self.cache = ModelCache(
+            tolerance=tolerance,
+            input_data_converter=self.input_grammar.data_converter,
+            output_data_converter=self.output_grammar.data_converter,
+            **kwargs,
+        )
 
     def reset_cache(self, new_cache_path: str | Path):
         """Create a new cache with another file path.
