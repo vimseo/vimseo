@@ -27,15 +27,11 @@ values, with or without new coefficients of variation.
 from __future__ import annotations
 
 from copy import deepcopy
-from typing import TYPE_CHECKING
 
-from gemseo.algos.design_space import DesignSpace
 from gemseo.algos.opt.scipy_local.settings.lbfgsb import L_BFGS_B_Settings
 from numpy import array
-from numpy import linspace
 from numpy import zeros
 from pandas import DataFrame
-from plotly.subplots import make_subplots
 
 from vimseo.analysis_nodes.calibration.calibration_metrics import (
     CalibrationMetricSettings,
@@ -53,9 +49,6 @@ from vimseo.material.material import Material
 from vimseo.material.material_property import MaterialProperty
 from vimseo.material_lib import MATERIAL_LIB_DIR
 from vimseo.storage_management.base_storage_manager import PersistencyPolicy
-
-if TYPE_CHECKING:
-    from plotly.graph_objects import Figure
 
 # %%
 # The material
@@ -113,25 +106,18 @@ DISTRIBUTION_NAMES = {
     "Xt": "OTWeibullDistribution",
     "Xc": "OTExponentialDistribution",
 }
+prior_covs = {"E2": 0.05, "G12": 0.15, "nu12": 0.1, "Xt": 0.06, "Xc": 0.08}
 
-
-def create_parameter_space(centers, covs):
-    """Create a parameter space from the center and the CoV of each variable."""
-    space_analysis_node = SpaceAnalysisNode()
-    for name, distribution_name in DISTRIBUTION_NAMES.items():
-        space_analysis_node.update(
-            distribution_name=distribution_name,
-            space_builder_name="FromCenterAndCov",
-            center_values={name: centers[name]},
-            cov=covs[name],
-        )
-    return space_analysis_node.parameter_space
-
-
-prior_parameter_space = create_parameter_space(
-    centers=material.get_values_as_dict(),
-    covs={"E2": 0.05, "G12": 0.1, "nu12": 0.1, "Xt": 0.06, "Xc": 0.08},
-)
+nominal_values = material.get_values_as_dict()
+space_analysis_node = SpaceAnalysisNode()
+for name, distribution_name in DISTRIBUTION_NAMES.items():
+    space_analysis_node.update(
+        distribution_name=distribution_name,
+        space_builder_name="FromCenterAndCov",
+        center_values={name: nominal_values[name]},
+        cov=prior_covs[name],
+    )
+prior_parameter_space = space_analysis_node.parameter_space
 print(prior_parameter_space)
 
 # %%
@@ -214,23 +200,15 @@ reference_data = DataFrame(rows)
 reference_data
 
 # %%
-# The properties are searched within their bounds, from their nominal values, with a
-# gradient-based optimizer:
-
-design_space = DesignSpace()
-for name in TARGET_VALUES:
-    prop = material.get_property("orthotropic", name)
-    design_space.add_variable(
-        name,
-        value=prop.value,
-        lower_bound=prop.lower_bound,
-        upper_bound=prop.upper_bound,
-    )
+# The parameter space of the material is directly used as the design space of the
+# calibration: each property is searched within the support of its distribution, truncated
+# to the bounds of the property, from its mean. A gradient-based optimizer is used:
 
 calibration = CalibrationStep()
 calibration.execute(
     inputs=CalibrationStepInputs(
-        reference_data={"Tension": reference_data}, design_space=design_space
+        reference_data={"Tension": reference_data},
+        design_space=material.to_parameter_space(),
     ),
     settings=CalibrationStepSettings(
         name_to_models={"Tension": model},
@@ -271,17 +249,26 @@ calibrated_material.update_from_dict(posterior_parameters)
 # ------------------------------------------------------
 #
 # When the CoV are known too, e.g. from the scatter of repeated tests, a new parameter
-# space is built from the calibrated values and these CoV, with the same
-# ``SpaceAnalysisNode`` as before. All the distributions are then defined again,
-# including the uniform one of ``nu12``, around its nominal value.
+# space is built from the calibrated values and these CoV, in the same way as before. All
+# the distributions are then defined again, including the uniform one of ``nu12``, around
+# its nominal value.
 #
 # ``update_from_parameter_space`` only updates the distributions: the nominal values
 # are updated by ``update_from_dict``.
 
-calibrated_parameter_space = create_parameter_space(
-    centers=calibrated_material.get_values_as_dict(),
-    covs={"E2": 0.02, "G12": 0.05, "nu12": 0.05, "Xt": 0.03, "Xc": 0.04},
-)
+new_covs = {"E2": 0.02, "G12": 0.05, "nu12": 0.05, "Xt": 0.03, "Xc": 0.04}
+
+calibrated_values = calibrated_material.get_values_as_dict()
+space_analysis_node = SpaceAnalysisNode()
+for name, distribution_name in DISTRIBUTION_NAMES.items():
+    space_analysis_node.update(
+        distribution_name=distribution_name,
+        space_builder_name="FromCenterAndCov",
+        center_values={name: calibrated_values[name]},
+        cov=new_covs[name],
+    )
+calibrated_parameter_space = space_analysis_node.parameter_space
+
 calibrated_material_with_cov = deepcopy(calibrated_material)
 calibrated_material_with_cov.update_from_parameter_space(calibrated_parameter_space)
 
@@ -314,47 +301,12 @@ comparison = DataFrame(rows).set_index(["property", "material"]).sort_index(leve
 comparison
 
 # %%
-# The probability density functions show the shift of the distributions by the
-# calibration, except for ``nu12`` which is not calibrated, and their narrowing with the
-# new CoV:
+# A distribution can be plotted. For ``Xt``, the figures of the prior material, of the
+# calibrated one and of the one with new CoV successively show the shift of the
+# distribution by the calibration, and its narrowing with the new CoV:
 
-
-def plot_distributions(materials) -> Figure:
-    """Plot the probability density functions of the properties of the materials."""
-    figure = make_subplots(
-        rows=2,
-        cols=3,
-        subplot_titles=[
-            f"{name} ({distribution_name[2:-12]})"
-            for name, distribution_name in DISTRIBUTION_NAMES.items()
-        ],
-    )
-    colors = ["gray", "royalblue", "firebrick"]
-    for color, (label, material_) in zip(colors, materials.items(), strict=True):
-        distributions = material_.to_parameter_space().distributions
-        for index, name in enumerate(DISTRIBUTION_NAMES):
-            distribution = distributions[name].marginals[0].distribution
-            lower = distribution.computeQuantile(0.0005)[0]
-            upper = distribution.computeQuantile(0.9995)[0]
-            margin = 0.05 * (upper - lower)
-            x = linspace(lower - margin, upper + margin, 300)
-            figure.add_scatter(
-                x=x,
-                y=[distribution.computePDF([value]) for value in x],
-                name=label,
-                legendgroup=label,
-                showlegend=index == 0,
-                line_color=color,
-                row=index // 3 + 1,
-                col=index % 3 + 1,
-            )
-    figure.update_layout(title="Distributions of the material properties", height=700)
-    return figure
-
-
-figure = plot_distributions(materials)
-figure.show()
-figure
+for material_ in materials.values():
+    material_.to_parameter_space().distributions["Xt"].marginals[0].plot()
 
 # %%
 # The calibrated material can be saved to a JSON file, and loaded by
