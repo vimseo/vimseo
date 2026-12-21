@@ -91,6 +91,8 @@ class _AllTypesComponent(BaseComponent):
 
 
 class _AllTypesModel(IntegratedModel):
+    """A model with one component, whose inputs and outputs have all the data types."""
+
     def __init__(self, load_case_name, **options):
         options = IntegratedModelSettings(**options).model_dump()
         component = _AllTypesComponent(
