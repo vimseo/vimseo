@@ -47,6 +47,9 @@ class ModelDescription(BaseDescription):
     default_inputs: dict[str, ndarray] = field(default_factory=dict)
     """The model default inputs."""
 
+    version: str = ""
+    """The version of the model, if any."""
+
     verbose: bool = False
     """Whether ``__str__`` includes the full dataflow."""
 
@@ -55,7 +58,8 @@ class ModelDescription(BaseDescription):
         from vimseo.core.base_integrated_model import IntegratedModel
 
         text = MultiLineString()
-        text.add(f"Model {self.name}: {self.summary}")
+        version = f" (version {self.version})" if self.version else ""
+        text.add(f"Model {self.name}{version}: {self.summary}")
 
         text.add("")
         text.add("Load case:")

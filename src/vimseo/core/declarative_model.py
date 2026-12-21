@@ -24,6 +24,7 @@ A YAML file declares the class attributes of a :class:`.BaseDisciplineModel`:
     discipline_path: .
     discipline_options: {n_points: 100}
     load_case: Dummy
+    version: "1.0"
     summary: A tensile coupon with a bilinear elasto-plastic behaviour.
     material: coupon_material.json
     input_grammar: TensileCoupon_input.json
@@ -62,6 +63,7 @@ from pydantic import BaseModel
 from pydantic import ConfigDict
 from pydantic import Field
 from pydantic import ValidationError
+from pydantic import model_validator
 
 from vimseo.core.base_discipline_model import BaseDisciplineModel
 from vimseo.utilities.json_grammar_utils import to_json_grammar
@@ -104,7 +106,25 @@ class ModelDeclaration(BaseModel):
         "written: a relative path is relative to the current working directory.",
     )
 
+    constructor_input_names: list[str] = Field(
+        default_factory=list,
+        description="The names of the discipline options which change the results, to "
+        "be read-only inputs of the model.",
+    )
+
     load_case: str = Field(default="Dummy", description="The name of the load case.")
+
+    version: str = Field(
+        default="",
+        description="The version of the model, to be changed when its results change; "
+        "a number is to be written between quotes.",
+    )
+
+    solver: str = Field(
+        default="",
+        description="The name of the solver run by the discipline, i.e. its key in the "
+        "solvers of the configuration.",
+    )
 
     summary: str = Field(default="", description="A brief description of the model.")
 
@@ -123,6 +143,23 @@ class ModelDeclaration(BaseModel):
         default_factory=list,
         description="The figures, each one as the names of its abscissa and ordinates.",
     )
+
+    @model_validator(mode="after")
+    def _check_constructor_input_names(self) -> ModelDeclaration:
+        """Check that the constructor inputs are discipline options."""
+        unknown_names = [
+            name
+            for name in self.constructor_input_names
+            if name not in self.discipline_options
+        ]
+        if unknown_names:
+            msg = (
+                f"The constructor_input_names {unknown_names} are not in the "
+                f"discipline_options {list(self.discipline_options)}: write their "
+                f"values there, even if they are the default ones."
+            )
+            raise ValueError(msg)
+        return self
 
     @classmethod
     def from_yaml(cls, file_path: str | Path) -> ModelDeclaration:
@@ -224,7 +261,11 @@ def create_model_class(
             "__module__": module_name,
             "__doc__": declaration.summary,
             "SUMMARY": declaration.summary,
+            "VERSION": declaration.version,
+            "SOLVER": declaration.solver,
+            "CONSTRUCTOR_INPUT_NAMES": tuple(declaration.constructor_input_names),
             "_DISCIPLINE": _LazyDiscipline(declaration),
+            "_DISCIPLINE_OPTIONS": declaration.discipline_options,
             "_EXPECTED_LOAD_CASE": declaration.load_case,
             "MATERIAL_FILE": declaration.material or "",
             "_INPUT_GRAMMAR_FILE": declaration.input_grammar or "",

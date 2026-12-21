@@ -315,7 +315,7 @@ class EnhancedJSONEncoderArchive(EnhancedJSONEncoder):
                 "{\n"
                 + ",\n".join(
                     " " * indent
-                    + f'     "{key}": {self.encode(value, indent=indent + 4)}'
+                    + f"     {json.dumps(str(key))}: {self.encode(value, indent=indent + 4)}"
                     for key, value in o.items()
                 )
                 + "\n"

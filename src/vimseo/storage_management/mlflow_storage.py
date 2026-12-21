@@ -347,10 +347,18 @@ class MlflowArchive(BaseArchiveManager):
             arrays_real = {}
             strings_ = {}
             for name, value in data.items():
-                if isinstance(value, str):
+                if isinstance(value, (str, collections.abc.Mapping)):
+                    strings_.update({name: value})
+                elif isinstance(value, (bool, np.bool_)):
+                    # A metric to be searched, as a number, and a parameter to be read
+                    # back as a boolean.
+                    floats.update({name: value})
                     strings_.update({name: value})
                 elif isinstance(value, (collections.abc.Sequence, np.ndarray)):
-                    if all(np.isreal(value)):
+                    if isinstance(value, np.ndarray) and value.size != len(value):
+                        # The rows of a matrix cannot be the steps of a metric.
+                        arrays_non_real.update({name: value})
+                    elif all(np.isreal(value)):
                         arrays_real.update({name: value})
                     else:
                         arrays_non_real.update({name: value})

@@ -47,6 +47,11 @@ class Solver(BaseModel):
     job_executor: str | None = Field(
         default=None, description="The job executor to use."
     )
+    version: str = Field(
+        default="",
+        description="The version of the solver, which is an input of the models using "
+        "it and can be used in the commands as ``{{solver_version}}``.",
+    )
     command_run: str = Field(default="")
     command_pre: str = Field(default="")
     command_post: str = Field(default="")

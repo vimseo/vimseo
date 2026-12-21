@@ -405,10 +405,11 @@ class ModelResults(ResultsCollection["ModelResult"]):
         Returns:
             The cache.
         """
-        from gemseo.caches.hdf5_cache import HDF5Cache
         from numpy import atleast_1d
 
-        cache = HDF5Cache(hdf_file_path=path, hdf_node_path="node")
+        from vimseo.core.model_cache import ModelCache
+
+        cache = ModelCache(hdf_file_path=path, hdf_node_path="node")
         for result in self:
             data = result.archived_data
             cache.cache_outputs(

@@ -44,6 +44,26 @@ if TYPE_CHECKING:
 LOGGER = logging.getLogger(__name__)
 
 
+class _UnknownSolverVersion:
+    """The version of a solver which is not configured.
+
+    It is false in the tests of a command template, but cannot be written in a command:
+    an empty text would run another version of the solver, or fail for no clear reason.
+    """
+
+    def __bool__(self) -> bool:
+        return False
+
+    def __str__(self) -> str:
+        msg = (
+            "The command of the solver uses {{solver_version}}, but the version is "
+            "unknown: set the field 'version' of the solver in the configuration, and "
+            "the class attribute SOLVER of the model to the name of the solver."
+        )
+        # Not a ``ValueError``, since a GEMSEO DOE skips the samples raising it.
+        raise RuntimeError(msg)
+
+
 class JobExecutor(metaclass=GoogleDocstringInheritanceMeta):
     """A base job executor."""
 
@@ -73,6 +93,12 @@ class JobExecutor(metaclass=GoogleDocstringInheritanceMeta):
 
     _user_job_options: Mapping[str, Any]
     """The user job options."""
+
+    solver_version: str = ""
+    """The version of the solver, available in the command as ``{{solver_version}}``.
+
+    It is set by the model before each simulation.
+    """
 
     _COMMAND_TEMPLATE: ClassVar[str] = ""
     """The template used to generate the executed command line."""
@@ -200,7 +226,10 @@ class JobExecutor(metaclass=GoogleDocstringInheritanceMeta):
         """
         return self._render_template(
             template_command,
-            self._job_options,
+            {
+                **self._job_options,
+                "solver_version": self.solver_version or _UnknownSolverVersion(),
+            },
         )
 
     def _fetch_convergence(self) -> None:
