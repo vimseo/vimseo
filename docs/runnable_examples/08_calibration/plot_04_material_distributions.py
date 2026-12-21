@@ -108,7 +108,7 @@ DISTRIBUTION_NAMES = {
     "Xt": "OTWeibullDistribution",
     "Xc": "OTExponentialDistribution",
 }
-prior_covs = {"E2": 0.05, "G12": 0.15, "nu12": 0.1, "Xt": 0.06, "Xc": 0.08}
+prior_covs = {"E2": 0.05, "G12": 0.1, "nu12": 0.1, "Xt": 0.06, "Xc": 0.08}
 
 nominal_values = material.get_values_as_dict()
 space_analysis_node = SpaceAnalysisNode()
@@ -123,7 +123,16 @@ prior_parameter_space = space_analysis_node.parameter_space
 print(prior_parameter_space)
 
 # %%
-# The distributions of the material are updated from this parameter space:
+# The design space of the calibration is defined now, while the properties are still
+# deterministic: their nominal values and their bounds are used. Once a property has a
+# distribution, ``to_parameter_space`` returns this distribution instead, whose support
+# may be narrower than the bounds.
+
+design_space = material.to_parameter_space(variable_names=["E2", "G12", "Xt", "Xc"])
+print(design_space)
+
+# %%
+# The distributions of the material are updated from the prior parameter space:
 
 material.update_from_parameter_space(prior_parameter_space)
 print(material.uncertain_variables)
@@ -202,15 +211,15 @@ reference_data = DataFrame(rows)
 reference_data
 
 # %%
-# The parameter space of the material is directly used as the design space of the
-# calibration: each property is searched within the support of its distribution, truncated
-# to the bounds of the property, from its mean. A gradient-based optimizer is used:
+# The properties are searched within their bounds, from their nominal values, with a
+# gradient-based optimizer. The design space is the one obtained from the material before
+# its distributions were defined:
 
 calibration = CalibrationStep()
 calibration.execute(
     inputs=CalibrationStepInputs(
         reference_data={"Tension": reference_data},
-        design_space=material.to_parameter_space(),
+        design_space=design_space,
     ),
     settings=CalibrationStepSettings(
         name_to_models={"Tension": model},
