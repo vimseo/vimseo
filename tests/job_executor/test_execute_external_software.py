@@ -25,8 +25,6 @@ from vimseo.job_executor.base_executor import JobExecutor
 
 _LOGGER_NAME = "vimseo.job_executor.base_executor"
 
-pytestmark = pytest.mark.skip_under_windows
-
 
 class _StubExecutor(JobExecutor):
     """A non-blocking executor that counts its convergence fetches."""

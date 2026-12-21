@@ -26,7 +26,7 @@ from vimseo.job_executor.convergence_log import tail_new_lines
 def test_returns_all_lines_on_first_call(tmp_path):
     """The first call returns every complete line and the matching cursor."""
     path = tmp_path / "job.sta"
-    path.write_text("inc 1\ninc 2\ninc 3\n")
+    path.write_text("inc 1\ninc 2\ninc 3\n", newline="\n")
 
     lines, cursor = tail_new_lines(path, 0)
 
@@ -37,10 +37,10 @@ def test_returns_all_lines_on_first_call(tmp_path):
 def test_is_incremental(tmp_path):
     """A second call only returns the lines appended since the previous cursor."""
     path = tmp_path / "job.sta"
-    path.write_text("inc 1\ninc 2\n")
+    path.write_text("inc 1\ninc 2\n", newline="\n")
     _, cursor = tail_new_lines(path, 0)
 
-    path.write_text("inc 1\ninc 2\ninc 3\ninc 4\n")
+    path.write_text("inc 1\ninc 2\ninc 3\ninc 4\n", newline="\n")
     lines, cursor = tail_new_lines(path, cursor)
 
     assert lines == ["inc 3", "inc 4"]
@@ -69,7 +69,7 @@ def test_empty_file_resets_cursor(tmp_path):
 def test_truncation_resets_cursor(tmp_path):
     """A file shorter than the cursor is re-read from the start."""
     path = tmp_path / "job.sta"
-    path.write_text("only one line\n")
+    path.write_text("only one line\n", newline="\n")
 
     lines, cursor = tail_new_lines(path, 100)
 
@@ -80,14 +80,14 @@ def test_truncation_resets_cursor(tmp_path):
 def test_partial_last_line_is_held_back(tmp_path):
     """A trailing line without a newline is not emitted until it is complete."""
     path = tmp_path / "job.sta"
-    path.write_text("inc 1\ninc 2\ninc 3")
+    path.write_text("inc 1\ninc 2\ninc 3", newline="\n")
 
     lines, cursor = tail_new_lines(path, 0)
 
     assert lines == ["inc 1", "inc 2"]
     assert cursor == len(b"inc 1\ninc 2\n")
 
-    path.write_text("inc 1\ninc 2\ninc 3\ninc 4\n")
+    path.write_text("inc 1\ninc 2\ninc 3\ninc 4\n", newline="\n")
     lines, cursor = tail_new_lines(path, cursor)
 
     assert lines == ["inc 3", "inc 4"]
