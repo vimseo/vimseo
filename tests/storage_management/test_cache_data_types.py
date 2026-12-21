@@ -91,6 +91,8 @@ class _AllTypesComponent(BaseComponent):
 
 
 class _AllTypesModel(IntegratedModel):
+    """A model with one component, whose inputs and outputs have all the data types."""
+
     def __init__(self, load_case_name, **options):
         options = IntegratedModelSettings(**options).model_dump()
         component = _AllTypesComponent(
@@ -169,7 +171,20 @@ def test_cache_from_archive_with_all_data_types(tmp_wd):
     assert len(model_bis.archive_manager.get_archived_results()) == 2
 
 
-_NON_ASCII_STRING = {"x_string": atleast_1d("Matériau")}
+@pytest.mark.fast
+@pytest.mark.parametrize("tolerance", [0.0, 1e-10])
+def test_cache_with_a_non_ascii_string(tmp_wd, tolerance):
+    """A non-ASCII string is served by the cache.
+
+    The HDF5 cache of GEMSEO cannot store it (GEMSEO issue #2057).
+    """
+    inputs = {"x_string": atleast_1d("Matériau")}
+    model = _AllTypesModel("LC1")
+    model.cache.tolerance = tolerance
+    model.execute(inputs)
+    model.execute(inputs)
+    assert model.get_output_data()["y_string"] == atleast_1d("Matériau-off")
+    assert len(model.archive_manager.get_archived_results()) == 1
 
 
 @pytest.mark.fast
@@ -186,21 +201,6 @@ _NON_ASCII_STRING = {"x_string": atleast_1d("Matériau")}
                 "an integer value given as a float is a cache miss.",
             ),
             id="integer_as_float-no_tolerance",
-        ),
-        *(
-            pytest.param(
-                tolerance,
-                _NON_ASCII_STRING,
-                _NON_ASCII_STRING,
-                marks=pytest.mark.xfail(
-                    raises=RuntimeError,
-                    strict=True,
-                    reason="GEMSEO issue #2057: "
-                    "the HDF5 cache cannot store a non-ASCII string.",
-                ),
-                id=f"non_ascii_string-{label}",
-            )
-            for tolerance, label in ((0.0, "no_tolerance"), (1e-10, "tolerance"))
         ),
     ],
 )

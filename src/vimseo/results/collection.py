@@ -405,10 +405,11 @@ class ModelResults(ResultsCollection["ModelResult"]):
         Returns:
             The cache.
         """
-        from gemseo.caches.hdf5_cache import HDF5Cache
         from numpy import atleast_1d
 
-        cache = HDF5Cache(hdf_file_path=path, hdf_node_path="node")
+        from vimseo.core.model_cache import ModelCache
+
+        cache = ModelCache(hdf_file_path=path, hdf_node_path="node")
         for result in self:
             data = result.archived_data
             cache.cache_outputs(
@@ -421,8 +422,11 @@ class ModelResults(ResultsCollection["ModelResult"]):
 class AnalysisNodeResults(ResultsCollection["BaseResult"]):
     """A collection of analysis node results, the results of analysis node runs.
 
-    The inputs of an analysis node run are its scalar settings and the identity of its model;
-    its outputs are its key values (see :meth:`.BaseResult.get_key_values`). The
+    The inputs of an analysis node run are its settings whose value is a number or a
+    string, and the identity of its model. The other settings (booleans, lists,
+    dictionaries, ...) are not in the table of the collection, so they are ignored by its
+    queries and comparisons; they remain in ``result.metadata.settings``. The outputs are
+    the key values of the run (see :meth:`.BaseResult.get_key_values`). The
     collection of the results of a single analysis node has only the inputs and the outputs of
     this analysis node, not those of the other analysis nodes of the archive.
     """
@@ -604,8 +608,8 @@ def create_analysis_node_summary(summary: Mapping[str, Any]) -> dict[str, Any]:
         summary: The summary of the analysis node run, see :func:`.create_summary`.
 
     Returns:
-        The identity of the analysis node run, its scalar settings as ``inputs.{name}`` and its
-        key values as ``outputs.{name}``.
+        The identity of the analysis node run, its settings whose value is a number or a
+        string as ``inputs.{name}`` and its key values as ``outputs.{name}``.
     """
     model = summary.get("model") or {}
     flat = {

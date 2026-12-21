@@ -19,9 +19,9 @@ from argparse import ArgumentParser
 from pathlib import Path
 
 import pandas as pd
-from gemseo.caches.hdf5_cache import HDF5Cache
 
 from vimseo.core.base_integrated_model import IntegratedModel
+from vimseo.core.model_cache import ModelCache
 from vimseo.core.model_metadata import MetaDataNames
 
 parser = ArgumentParser(
@@ -73,9 +73,9 @@ def cache_viewer(
 
     assert (Path(file_path)).is_file()
     if node_path == "":
-        cache = HDF5Cache(hdf_file_path=file_path)
+        cache = ModelCache(hdf_file_path=file_path)
     else:
-        cache = HDF5Cache(hdf_file_path=file_path, hdf_node_path=node_path)
+        cache = ModelCache(hdf_file_path=file_path, hdf_node_path=node_path)
 
     ds = cache.to_dataset()
 
