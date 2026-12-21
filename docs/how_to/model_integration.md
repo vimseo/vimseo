@@ -64,6 +64,7 @@ discipline_options: {n_points: 100}       # the arguments of the discipline cons
 constructor_input_names: [n_points]       # the ones which change the results
 load_case: Dummy                          # the load case, Dummy by default
 version: "1.0"                            # the version of the model, between quotes
+solver: abaqus                            # the solver run by the discipline, if any
 summary: A tensile coupon with a bilinear elasto-plastic behaviour.
 material: coupon_material.json            # the material JSON file
 input_grammar: TensileCoupon_input.json   # the JSON grammar file replacing the discipline one
@@ -127,6 +128,35 @@ the installed code only computes its own version.
 
 The simulations of a model are not found in its cache any more once a version is added to
 it, so they are run again. A model without version does not have this input.
+
+## Solver of a model
+
+If the model runs an external solver, declare its name, which is its key in the
+[configuration of the solvers](configuration.md#version-of-a-solver):
+
+```python
+class MyModel(PreRunPostModel):
+    SOLVER = "abaqus"
+```
+
+The model has the read-only input `solver`, and `solver_version` if the configuration gives
+the version. To compare two versions, change the configuration and create the model again:
+
+```python
+from vimseo.api import create_model
+from vimseo.api import open_model_results
+from vimseo.config.global_configuration import _configuration as config
+
+for version in ("2022", "2023-FD06"):
+    config.solvers["abaqus"].version = version
+    create_model("MyModel", "Dummy").execute()
+
+results = open_model_results(model_name="MyModel")
+results.varying_inputs()
+results.filter("`inputs.solver_version` == '2022'")
+```
+
+The commands must use `{{solver_version}}`, otherwise both simulations run the same version.
 
 ## Arguments of the constructor which change the results
 

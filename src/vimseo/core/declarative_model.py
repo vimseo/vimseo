@@ -120,6 +120,12 @@ class ModelDeclaration(BaseModel):
         "a number is to be written between quotes.",
     )
 
+    solver: str = Field(
+        default="",
+        description="The name of the solver run by the discipline, i.e. its key in the "
+        "solvers of the configuration.",
+    )
+
     summary: str = Field(default="", description="A brief description of the model.")
 
     material: Path | None = Field(
@@ -256,6 +262,7 @@ def create_model_class(
             "__doc__": declaration.summary,
             "SUMMARY": declaration.summary,
             "VERSION": declaration.version,
+            "SOLVER": declaration.solver,
             "CONSTRUCTOR_INPUT_NAMES": tuple(declaration.constructor_input_names),
             "_DISCIPLINE": _LazyDiscipline(declaration),
             "_DISCIPLINE_OPTIONS": declaration.discipline_options,

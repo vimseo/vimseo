@@ -50,6 +50,12 @@ class ContextInputNames(StrEnum):
     model_version = "model_version"
     """The version of the model, from its class attribute ``VERSION``."""
 
+    solver = "solver"
+    """The name of the solver, from the class attribute ``SOLVER`` of the model."""
+
+    solver_version = "solver_version"
+    """The version of the solver, from the configuration of the solver."""
+
 
 def _to_builtin(value: Any) -> Any:
     """Convert a value nested in a dictionary to a type of the JSON format."""

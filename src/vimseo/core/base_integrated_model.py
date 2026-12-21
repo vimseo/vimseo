@@ -305,6 +305,15 @@ class IntegratedModel(GemseoDisciplineWrapper):
     version. If empty, the model does not have this input. A subclass inherits the
     version of its parent class unless it declares its own."""
 
+    SOLVER: ClassVar[str] = ""
+    """The name of the solver run by the model, i.e. its key in ``config.solvers``.
+
+    It is the read-only input ``solver`` of the model. If the configuration of the solver
+    has a ``version``, it is the read-only input ``solver_version``. Both are read when
+    the model is created. So the results cached with another version of the solver are not
+    used, and the archived simulations can be filtered by them. If empty, the model does
+    not have these inputs."""
+
     CONSTRUCTOR_INPUT_NAMES: ClassVar[Sequence[str]] = ()
     """The names of the arguments of the constructor which change the results.
 
@@ -366,16 +375,18 @@ class IntegratedModel(GemseoDisciplineWrapper):
 
         Raises:
             AttributeError: When the model declares the removed attribute ``CURVES``.
-            TypeError: When the version of the model is not a string, or the names of
-                its constructor inputs are not a sequence of strings.
+            TypeError: When the version or the solver of the model is not a string, or
+                the names of its constructor inputs are not a sequence of strings.
         """
         super().__init_subclass__(**kwargs)
-        if not isinstance(cls.VERSION, str):
-            msg = (
-                f"The class attribute VERSION of {cls.__name__} must be a string, "
-                f"not {cls.VERSION!r}."
-            )
-            raise TypeError(msg)
+        for attribute_name in ("VERSION", "SOLVER"):
+            value = getattr(cls, attribute_name)
+            if not isinstance(value, str):
+                msg = (
+                    f"The class attribute {attribute_name} of {cls.__name__} must be a "
+                    f"string, not {value!r}."
+                )
+                raise TypeError(msg)
         names = cls.CONSTRUCTOR_INPUT_NAMES
         if isinstance(names, str) or not all(isinstance(name, str) for name in names):
             msg = (
@@ -572,6 +583,22 @@ class IntegratedModel(GemseoDisciplineWrapper):
         # executions of the model instance.
         self._chain.exec_time = 0.0
 
+    def __get_solver_version(self) -> str:
+        """Return the version of the solver of the model, empty if it is unknown."""
+        from vimseo.config.global_configuration import _configuration as config
+
+        solver = config.solvers.get(self.SOLVER)
+        if solver is None:
+            LOGGER.warning(
+                "The solver %s of the model %s is not in the configuration, whose "
+                "solvers are %s: its version is unknown.",
+                self.SOLVER,
+                self.name,
+                sorted(config.solvers),
+            )
+            return ""
+        return str(solver.version)
+
     def _get_constructor_arguments(self) -> dict[str, Any]:
         """Return the arguments which can be named in ``CONSTRUCTOR_INPUT_NAMES``."""
         return pop_constructor_arguments(self)
@@ -586,15 +613,24 @@ class IntegratedModel(GemseoDisciplineWrapper):
                 name is not the one of an argument of the constructor.
         """
         data = {}
-        if self.VERSION:
-            name = ContextInputNames.model_version.value
-            if name in self.input_grammar:
+        for name, attribute_name, value in (
+            (ContextInputNames.model_version, "VERSION", self.VERSION),
+            (ContextInputNames.solver, "SOLVER", self.SOLVER),
+            (
+                ContextInputNames.solver_version,
+                "SOLVER",
+                self.__get_solver_version() if self.SOLVER else "",
+            ),
+        ):
+            if not value:
+                continue
+            if name.value in self.input_grammar:
                 msg = (
-                    f"The model {self.name} declares a VERSION, but its components "
-                    f"already have an input named '{name}'."
+                    f"The model {self.name} declares a {attribute_name}, but its "
+                    f"components already have an input named '{name.value}'."
                 )
                 raise ValueError(msg)
-            data[name] = array([self.VERSION])
+            data[name.value] = array([value])
 
         arguments = self._get_constructor_arguments()
         for name in self.CONSTRUCTOR_INPUT_NAMES:
@@ -844,8 +880,15 @@ class IntegratedModel(GemseoDisciplineWrapper):
             f"Current archive directory is {self._archive_manager._job_directory}."
         )
 
+        # The commands use the version which is an input of the model, and not the one of
+        # the configuration, which may have changed since the creation of the model.
+        solver_version = self._context_input_data.get(ContextInputNames.solver_version)
+        solver_version = "" if solver_version is None else str(solver_version[0])
         for discipline in self._chain.disciplines:
             discipline._job_directory = self._scratch_manager.job_directory
+            job_executor = getattr(discipline, "job_executor", None)
+            if job_executor is not None:
+                job_executor.solver_version = solver_version
 
         try:
             self._chain.execute(input_data)
