@@ -15,8 +15,11 @@
 
 from __future__ import annotations
 
+from typing import ClassVar
+
 import pytest
 from gemseo.algos.parameter_space import ParameterSpace
+from gemseo.core.discipline import Discipline
 from gemseo.datasets.dataset import Dataset
 from gemseo.datasets.io_dataset import IODataset
 from numpy import array
@@ -31,6 +34,7 @@ from vimseo.analysis_nodes.doe.custom_doe import CustomDOEAnalysisNode
 from vimseo.analysis_nodes.doe.doe import DOEAnalysisNode
 from vimseo.analysis_nodes.doe.doe_result import DOEResult
 from vimseo.api import create_model
+from vimseo.core.base_discipline_model import BaseDisciplineModel
 from vimseo.problems.mock.mock_pre_run_post.mock_main import MockModel
 from vimseo.problems.mock.mock_reference_data.mock_main_reference_functions import (
     mock_model_lc2_overall_function,
@@ -407,3 +411,131 @@ def test_get_families(factorial_study):
         "x": {"x_1=0.5": [0, 1, 2], "x_1=1.0": [3, 4, 5]},
         "x_1": {"x=1.0": [0, 3], "x=2.0": [1, 4], "x=3.0": [2, 5]},
     }
+
+
+class _ElementDiscipline(Discipline):
+    """A discipline whose output depends on the type of element, which is a string."""
+
+    _FACTORS: ClassVar[dict[str, float]] = {"LINEAR": 1.0, "QUADRATIC": 10.0}
+
+    def __init__(self) -> None:
+        super().__init__()
+        data = {"x": array([1.0]), "element": array(["LINEAR"])}
+        self.input_grammar.update_from_data(data)
+        self.output_grammar.update_from_data({"y": array([1.0])})
+        self.default_input_data = data
+
+    def _run(self, input_data):
+        x = input_data["x"]
+        if x[0] < 0:
+            msg = "x is negative."
+            raise ValueError(msg)
+        return {"y": x * self._FACTORS[input_data["element"][0]]}
+
+
+class _ElementModel(BaseDisciplineModel):
+    """A model with a string input."""
+
+    _DISCIPLINE = _ElementDiscipline()
+    _EXPECTED_LOAD_CASE = "Dummy"
+
+
+def _create_element_samples(elements, x=None) -> IODataset:
+    """Create the samples of the type of element, and of ``x`` if any."""
+    dataset = IODataset()
+    if x is not None:
+        dataset.add_input_variable("x", array(x)[:, None])
+    dataset.add_input_variable("element", array(elements, dtype=object)[:, None])
+    return dataset
+
+
+@pytest.mark.fast
+@pytest.mark.parametrize(
+    ("x", "elements", "expected_indices", "expected_y"),
+    [
+        # The combinations are interleaved, and a sample is duplicated.
+        (
+            [1.0, 2.0, 3.0, 2.0],
+            ["QUADRATIC", "LINEAR", "QUADRATIC", "LINEAR"],
+            [0, 1, 2, 3],
+            [10.0, 2.0, 30.0, 2.0],
+        ),
+        # The same value of x for two elements.
+        ([1.0, 1.0], ["LINEAR", "QUADRATIC"], [0, 1], [1.0, 10.0]),
+        # An evaluation fails, as in a DOE with numerical inputs only.
+        (
+            [1.0, -1.0, 2.0, 3.0],
+            ["LINEAR", "LINEAR", "QUADRATIC", "LINEAR"],
+            [0, 2, 3],
+            [1.0, 20.0, 3.0],
+        ),
+        # No numerical input.
+        (None, ["QUADRATIC", "LINEAR", "QUADRATIC"], [0, 1, 2], [10.0, 1.0, 10.0]),
+    ],
+)
+def test_custom_doe_with_strings(tmp_wd, x, elements, expected_indices, expected_y):
+    """Check that the string samples are used, and the results in the input order."""
+    model = _ElementModel("Dummy")
+    result = CustomDOEAnalysisNode().execute(
+        model=model, input_dataset=_create_element_samples(elements, x)
+    )
+    dataset = result.dataset
+    assert dataset.get_variable_names(IODataset.INPUT_GROUP) == sorted(
+        ["element"] if x is None else ["x", "element"]
+    )
+    assert dataset.get_view(variable_names="element").to_numpy().ravel().tolist() == [
+        elements[index] for index in expected_indices
+    ]
+    if x is not None:
+        assert_array_equal(
+            dataset.get_view(variable_names="x").to_numpy().ravel(),
+            array(x)[expected_indices],
+        )
+    assert_allclose(
+        dataset.get_view(variable_names="y").to_numpy().ravel().astype(float),
+        expected_y,
+    )
+    assert dataset.index.tolist() == list(range(len(expected_indices)))
+    # The metadata of the simulations are kept, and the model is left unchanged.
+    assert "run_id" in dataset.variable_names
+    assert model.default_input_data["element"] == array(["LINEAR"])
+    assert model.execute()["y"] == array([1.0])
+
+
+@pytest.mark.fast
+def test_custom_doe_with_strings_result(tmp_wd):
+    """Check that a result holding strings is visualized, saved and loaded."""
+    analysis_node = CustomDOEAnalysisNode()
+    result = analysis_node.execute(
+        model=_ElementModel("Dummy"),
+        input_dataset=_create_element_samples(
+            ["LINEAR", "LINEAR", "QUADRATIC", "QUADRATIC"], [1.0, 2.0, 1.0, 2.0]
+        ),
+        output_names=["y"],
+    )
+    result.plot()
+    result.to_dataframes()
+    analysis_node.save_results()
+    loaded_result = BaseAnalysisNode.load_results(
+        next(analysis_node.working_directory.glob("*.hdf5"))
+    )
+    assert_results_equal(loaded_result, result)
+
+
+@pytest.mark.fast
+@pytest.mark.parametrize(
+    ("elements", "is_ignored"),
+    [(["LINEAR", "QUADRATIC"], True), (["LINEAR", "LINEAR"], False)],
+)
+def test_custom_doe_warns_about_ignored_samples(tmp_wd, caplog, elements, is_ignored):
+    """Check the warning when the samples of an input out of the DOE are not used."""
+    result = CustomDOEAnalysisNode().execute(
+        model=_ElementModel("Dummy"),
+        input_dataset=_create_element_samples(elements, [1.0, 2.0]),
+        input_names=["x"],
+        output_names=["y"],
+    )
+    assert ("The samples of ['element'] are ignored" in caplog.text) is is_ignored
+    assert_allclose(
+        result.dataset.get_view(variable_names="y").to_numpy().ravel(), [1.0, 2.0]
+    )
