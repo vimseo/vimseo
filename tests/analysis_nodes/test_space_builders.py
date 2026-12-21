@@ -81,6 +81,16 @@ ANALYSIS_NODE_PATH = Path(analysis_nodes.__path__[0])
         ),
         (
             "settings_kwargs",
+            "OTWeibullDistribution",
+            DistributionSettings(name="Weibull", location=0.5, scale=1.5, shape=2.0),
+        ),
+        (
+            "settings_kwargs",
+            "OTExponentialDistribution",
+            DistributionSettings(name="Exponential", loc=0.5, rate=1.5),
+        ),
+        (
+            "settings_kwargs",
             "OTNormalDistribution",
             DistributionSettings(
                 name="Normal", sigma=0.05, mu=1.0, lower_bound=0.9, upper_bound=1.1

@@ -256,13 +256,14 @@ def test_update_uniform_distribution_keeps_parameters():
     assert prop.distribution.name == "Uniform"
 
 
-def test_unsupported_distribution_raises():
+@pytest.mark.parametrize("distribution_name", ["Triangular", "Weibull", "Exponential"])
+def test_unsupported_distribution_raises(distribution_name):
     """Building a property with an unsupported distribution raises."""
     with pytest.raises(ValueError, match="Only deterministic, Normal and Uniform"):
         MaterialProperty(
             name="x",
             value=1.0,
-            distribution=DistributionParameters(name="Triangular"),
+            distribution=DistributionParameters(name=distribution_name),
         )
 
 
