@@ -135,6 +135,10 @@ class BaseArchiveManager(BaseStorageManager):
     """A base class for result database storage."""
 
     _persistent_file_names: list[str]
+    """The names of the files to copy to the archive directory for every job."""
+
+    _job_file_names: list[str]
+    """The names of the files to copy to the archive directory for the current job."""
 
     def __init__(
         self,
@@ -147,17 +151,38 @@ class BaseArchiveManager(BaseStorageManager):
 
         super().__init__(persistency)
         self._job_name = job_name
-        self._persistent_file_names = persistent_file_names
+        self._persistent_file_names = list(persistent_file_names)
+        self._job_file_names = []
         self._study_name = study_name or config.study_name
         self._current_run_id = ""
 
     def add_persistent_file_names(self, persistent_file_names: Iterable[str]):
+        """Add files to copy to the archive directory for every job.
+
+        Args:
+            persistent_file_names: The names of the files.
+        """
         self._persistent_file_names += persistent_file_names
+
+    def _set_job_file_names(self, file_names: Iterable[str]) -> None:
+        """Set the files to copy to the archive directory for the current job only.
+
+        They replace the ones of the previous job.
+
+        Args:
+            file_names: The names of the files.
+        """
+        self._job_file_names = list(file_names)
 
     @property
     def persistent_file_names(self):
-        """The names of the files that will be copied to the archive directory."""
-        return self._persistent_file_names
+        """The names of the files that will be copied to the archive directory.
+
+        Each name is given once.
+        """
+        return list(
+            dict.fromkeys([*self._persistent_file_names, *self._job_file_names])
+        )
 
     @property
     def uri(self) -> str:

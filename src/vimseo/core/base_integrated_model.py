@@ -1116,7 +1116,7 @@ class IntegratedModel(GemseoDisciplineWrapper):
                 f"{missing_fields}."
             )
 
-        self._archive_manager.add_persistent_file_names([
+        self._archive_manager._set_job_file_names([
             file_name
             for file_names in field_file_names.values()
             for file_name in file_names
