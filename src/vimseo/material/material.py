@@ -204,9 +204,10 @@ class Material(BaseJsonIO):
     def update_from_dict(self, values: Mapping[str, Number], relation_name: str = ""):
         """Update the properties from a dictionary of property name to values.
 
-        If the distribution of a property is ``Normal``, it is scaled such that its
-        mean is the new value, its coefficient of variation being kept.
-        A ``Uniform`` distribution is left unchanged.
+        The distribution of a property is scaled such that its mean is the new value,
+        keeping its shape and its coefficient of variation. The mean is the one of the
+        distribution before its truncation to the bounds of the property, which are not
+        modified. A ``Uniform`` distribution is left unchanged.
 
         Raises:
             ValueError: If the new value of a property is out of its bounds, or if its
