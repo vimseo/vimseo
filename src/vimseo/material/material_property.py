@@ -74,3 +74,30 @@ class MaterialProperty(BaseModel):
         if self.distribution:
             self.distribution.lower_bound = self.lower_bound
             self.distribution.upper_bound = self.upper_bound
+
+    def _get_updated(self, value: float) -> MaterialProperty:
+        """Return a copy of the property with a new value.
+
+        Args:
+            value: The new value.
+
+        Raises:
+            ValueError: If the value is out of the bounds of the property, or if the
+                distribution cannot be scaled to it.
+        """
+        data = self.model_dump()
+        data["value"] = value
+        # A Uniform distribution is left unchanged: the value of the property is not
+        # its mean in general, but any value within its bounds.
+        if self.distribution.name == "Normal" and value != self.distribution.mu:
+            mu = self.distribution.mu
+            if value * mu <= 0:
+                msg = (
+                    f"The Normal distribution of the material property {self.name} "
+                    f"cannot be scaled from the mean {mu} to {value}: they must be "
+                    f"non-zero and have the same sign."
+                )
+                raise ValueError(msg)
+            data["distribution"]["sigma"] *= value / mu
+            data["distribution"]["mu"] = value
+        return MaterialProperty(**data)

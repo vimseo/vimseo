@@ -87,3 +87,15 @@ def test_size_of_vector():
     single component."""
     with pytest.raises(ValueError, match="Extra inputs are not permitted"):
         DistributionSettings(name="Normal", size=3)
+
+
+@pytest.mark.parametrize(
+    ("name", "use_weibull_min"), [("WeibullMin", True), ("WeibullMax", False)]
+)
+def test_weibull_openturns_names(name, use_weibull_min):
+    """Check that the OpenTURNS names of the Weibull distributions are converted."""
+    settings = DistributionSettings(name=name)
+    assert settings.name == "Weibull"
+    assert settings.use_weibull_min is use_weibull_min
+    with pytest.raises(ValueError, match="is not consistent with use_weibull_min"):
+        DistributionSettings(name=name, use_weibull_min=not use_weibull_min)

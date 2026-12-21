@@ -33,8 +33,12 @@ from vimseo.analysis_nodes.lib.space_builders import FromMinAndMax
 from vimseo.analysis_nodes.lib.space_builders import FromModelCenterAndCov
 from vimseo.analysis_nodes.lib.space_builders import FromModelMinAndMax
 from vimseo.analysis_nodes.space.random_variable_interface import (
+    add_distributions_from_dict,
+)
+from vimseo.analysis_nodes.space.random_variable_interface import (
     add_random_variable_interface,
 )
+from vimseo.analysis_nodes.space.random_variable_interface import distributions_to_dict
 from vimseo.analysis_nodes.space.space_analysis_node import SpaceAnalysisNode
 from vimseo.api import create_model
 from vimseo.problems.mock import X1_DEFAULT_VALUE
@@ -84,6 +88,17 @@ ANALYSIS_NODE_PATH = Path(analysis_nodes.__path__[0])
             "settings_kwargs",
             "OTWeibullDistribution",
             DistributionSettings(name="Weibull", location=0.5, scale=1.5, shape=2.0),
+        ),
+        (
+            "settings_kwargs",
+            "OTWeibullDistribution",
+            DistributionSettings(
+                name="Weibull",
+                location=0.5,
+                scale=1.5,
+                shape=2.0,
+                use_weibull_min=False,
+            ),
         ),
         (
             "settings_kwargs",
@@ -151,6 +166,16 @@ def test_random_variable_interface_with_gemseo(
             {"name": "Weibull", "location": 90.0, "scale": 10.0, "shape": 2.0},
             (90.0, inf),
         ),
+        (
+            {
+                "name": "Weibull",
+                "location": 110.0,
+                "scale": 10.0,
+                "shape": 2.0,
+                "use_weibull_min": False,
+            },
+            (-inf, 110.0),
+        ),
         ({"name": "Exponential", "loc": 90.0, "rate": 0.1}, (90.0, inf)),
         ({"name": "Normal", "mu": 100.0, "sigma": 5.0}, (-inf, inf)),
     ],
@@ -208,6 +233,35 @@ def test_default_bounds_do_not_truncate(settings):
     assert marginals[1].standard_deviation == pytest.approx(
         marginals[0].standard_deviation
     )
+
+
+@pytest.mark.parametrize("name", ["Weibull", "WeibullMin", "WeibullMax"])
+@pytest.mark.parametrize("size", [1, 2])
+def test_weibull(name, size):
+    """Check the OpenTURNS distribution built from a Weibull distribution, which is
+    described again in the same way."""
+    use_weibull_min = name != "WeibullMax"
+    parameter_space = ParameterSpace()
+    add_random_variable_interface(
+        parameter_space,
+        "x",
+        DistributionSettings(name=name, location=1.0, scale=2.0, shape=3.0),
+        size=size,
+    )
+    rebuilt_space = ParameterSpace()
+    add_distributions_from_dict(rebuilt_space, distributions_to_dict(parameter_space))
+    for space in (parameter_space, rebuilt_space):
+        marginals = space.distributions["x"].marginals
+        assert len(marginals) == size
+        for marginal in marginals:
+            assert marginal.vimseo_settings.name == "Weibull"
+            assert marginal.vimseo_settings.use_weibull_min is use_weibull_min
+            assert (
+                marginal.distribution.getImplementation().getClassName()
+                if hasattr(marginal.distribution, "getImplementation")
+                else marginal.distribution.getClassName()
+            ) == ("WeibullMin" if use_weibull_min else "WeibullMax")
+            assert list(marginal.distribution.getParameter()) == [2.0, 3.0, 1.0]
 
 
 def test_truncation_beyond_support_per_component():

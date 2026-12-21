@@ -19,8 +19,10 @@ import contextlib
 from collections import defaultdict
 from typing import TYPE_CHECKING
 
+from numpy import inf
 from numpy import maximum
 from numpy import minimum
+from numpy import where
 
 from vimseo.utilities.distribution import DistributionParameters
 from vimseo.utilities.distribution import InterfacedDistributionSettings
@@ -30,12 +32,13 @@ if TYPE_CHECKING:
 
     from gemseo.algos.design_space import DesignSpace
     from gemseo.algos.parameter_space import ParameterSpace
+    from numpy.typing import ArrayLike
 
 OPTIONS_PER_DISTRIBUTION = {
     "OTUniformDistribution": ("lower", "upper"),
     "OTNormalDistribution": ("mu", "sigma"),
     "OTTriangularDistribution": ("lower", "upper", "mode"),
-    "OTWeibullDistribution": ("location", "scale", "shape"),
+    "OTWeibullDistribution": ("location", "scale", "shape", "use_weibull_min"),
     "OTExponentialDistribution": ("loc", "rate"),
     "SPUniformDistribution": ("lower", "upper"),
     "SPNormalDistribution": ("mu", "sigma"),
@@ -50,31 +53,29 @@ _NATIVE_FIELD_NAMES = {
     "upper": "maximum",
 }
 
-_SUPPORT_LOWER_BOUND_NAMES = {
-    "OTUniformDistribution": "lower",
-    "OTTriangularDistribution": "lower",
-    "OTWeibullDistribution": "location",
-    "OTExponentialDistribution": "loc",
-}
-"""The parameter giving the lower bound of the support of a distribution, if finite."""
 
-_SUPPORT_UPPER_BOUND_NAMES = {
-    "OTUniformDistribution": "upper",
-    "OTTriangularDistribution": "upper",
-}
-"""The parameter giving the upper bound of the support of a distribution, if finite."""
+def _get_support(
+    distribution_name: str, parameters: Mapping[str, ArrayLike]
+) -> tuple[ArrayLike, ArrayLike]:
+    """Return the bounds of the support of a distribution.
 
-# gemseo's ``OTWeibullDistribution`` always builds a WeibullMin (or
-# WeibullMax) OpenTURNS distribution under the hood, and
-# ``add_random_variable_interface`` canonicalizes the attached settings'
-# ``name`` to match (so it round-trips correctly through serialization) --
-# but "OTWeibullMinDistribution"/"OTWeibullMaxDistribution" are not
-# registrable gemseo distribution classes, only "OTWeibullDistribution" is.
-# Map the canonicalized name back when (re)constructing a distribution.
-_CANONICAL_TO_CONSTRUCTIBLE_NAME = {
-    "WeibullMin": "Weibull",
-    "WeibullMax": "Weibull",
-}
+    Args:
+        distribution_name: The name of the distribution.
+        parameters: The parameters of the distribution,
+            with a value or a list of values per component.
+    """
+    if distribution_name in {"OTUniformDistribution", "OTTriangularDistribution"}:
+        return parameters["lower"], parameters["upper"]
+    if distribution_name == "OTExponentialDistribution":
+        return parameters["loc"], inf
+    if distribution_name == "OTWeibullDistribution":
+        use_weibull_min = parameters["use_weibull_min"]
+        location = parameters["location"]
+        return (
+            where(use_weibull_min, location, -inf),
+            where(use_weibull_min, inf, location),
+        )
+    return -inf, inf
 
 
 def _to_native_parameters(
@@ -90,16 +91,11 @@ def _to_native_parameters(
         _NATIVE_FIELD_NAMES.get(name, name): dumped[name]
         for name in OPTIONS_PER_DISTRIBUTION[distribution_name]
     }
-    for bound, support_names, restrict in (
-        ("lower_bound", _SUPPORT_LOWER_BOUND_NAMES, maximum),
-        ("upper_bound", _SUPPORT_UPPER_BOUND_NAMES, minimum),
-    ):
-        value = dumped.get(bound)
-        if value is None:
-            continue
-        if distribution_name in support_names:
-            value = restrict(value, dumped[support_names[distribution_name]]).tolist()
-        parameters[bound] = value
+    lower, upper = _get_support(distribution_name, dumped)
+    if dumped["lower_bound"] is not None:
+        parameters["lower_bound"] = maximum(dumped["lower_bound"], lower).tolist()
+    if dumped["upper_bound"] is not None:
+        parameters["upper_bound"] = minimum(dumped["upper_bound"], upper).tolist()
     return parameters
 
 
@@ -153,15 +149,7 @@ def add_random_variable_interface(
             upper_bound=settings.upper_bound,
         )
     else:
-        # ``settings.name`` may already be the canonicalized "WeibullMin"/
-        # "WeibullMax" (see below) when re-building a space from settings
-        # that were previously attached/serialized: gemseo only registers
-        # "OTWeibullDistribution", not "OTWeibullMinDistribution", so the
-        # canonical name must be mapped back for construction.
-        constructible_name = _CANONICAL_TO_CONSTRUCTIBLE_NAME.get(
-            settings.name, settings.name
-        )
-        distribution_name = f"OT{constructible_name}Distribution"
+        distribution_name = f"OT{settings.name}Distribution"
         parameters = _to_native_parameters(distribution_name, settings)
         if size == 1:
             parameter_space.add_random_variable(
@@ -182,12 +170,6 @@ def add_random_variable_interface(
                     for name, value in parameters.items()
                 },
             )
-        if settings.name == "Weibull":
-            # gemseo's ``OTWeibullDistribution`` always builds a WeibullMin (or
-            # WeibullMax) OpenTURNS distribution under the hood; canonicalize the
-            # attached name to match, as vimseo's own serialization/tests expect.
-            settings = settings.model_copy(update={"name": "WeibullMin"})
-
     _attach_settings(parameter_space, variable_name, settings)
 
 
