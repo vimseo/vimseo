@@ -30,8 +30,10 @@ from copy import deepcopy
 
 from gemseo.algos.opt.scipy_local.settings.lbfgsb import L_BFGS_B_Settings
 from numpy import array
+from numpy import linspace
 from numpy import zeros
 from pandas import DataFrame
+from plotly.subplots import make_subplots
 
 from vimseo.analysis_nodes.calibration.calibration_metrics import (
     CalibrationMetricSettings,
@@ -307,6 +309,42 @@ comparison
 
 for material_ in materials.values():
     material_.to_parameter_space().distributions["Xt"].marginals[0].plot()
+
+# %%
+# To compare the materials on the same axes, the probability density functions of all the
+# properties can also be superimposed with Plotly. ``nu12``, which is not calibrated, is
+# not shifted:
+
+figure = make_subplots(
+    rows=2,
+    cols=3,
+    subplot_titles=[
+        f"{name} ({distribution_name[2:-12]})"
+        for name, distribution_name in DISTRIBUTION_NAMES.items()
+    ],
+)
+colors = ["gray", "royalblue", "firebrick"]
+for color, (label, material_) in zip(colors, materials.items(), strict=True):
+    distributions = material_.to_parameter_space().distributions
+    for index, name in enumerate(DISTRIBUTION_NAMES):
+        distribution = distributions[name].marginals[0].distribution
+        lower = distribution.computeQuantile(0.0005)[0]
+        upper = distribution.computeQuantile(0.9995)[0]
+        margin = 0.05 * (upper - lower)
+        x = linspace(lower - margin, upper + margin, 300)
+        figure.add_scatter(
+            x=x,
+            y=[distribution.computePDF([value]) for value in x],
+            name=label,
+            legendgroup=label,
+            showlegend=index == 0,
+            line_color=color,
+            row=index // 3 + 1,
+            col=index % 3 + 1,
+        )
+figure.update_layout(title="Distributions of the material properties", height=700)
+figure.show()
+figure
 
 # %%
 # The calibrated material can be saved to a JSON file, and loaded by
