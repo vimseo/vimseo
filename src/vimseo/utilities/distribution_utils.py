@@ -35,8 +35,6 @@ def check_distribution(parameter_space, var_name, parameters=(), **kwargs):
             msg = "Unhandled case for interfaces distribution of a vector."
             raise ValueError(msg)
     else:
-        if "name" in kwargs and kwargs["name"] == "Weibull":
-            kwargs["name"] = "WeibullMin"
         for k, v in kwargs.items():
             print("Parameter name: ", k)
             print("Expected value: ", v)

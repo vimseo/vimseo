@@ -41,6 +41,7 @@ from vimseo.material.material_property import MaterialProperty
 from vimseo.material.material_relation import MaterialRelation
 from vimseo.utilities.distribution import DEFAULT_MIN_MAX
 from vimseo.utilities.distribution import DistributionParameters
+from vimseo.utilities.distribution import InterfacedDistributionSettings
 from vimseo.utilities.json_grammar_utils import BaseJsonIO
 from vimseo.utilities.json_grammar_utils import load_default_inputs
 from vimseo.utilities.json_grammar_utils import load_input_bounds
@@ -203,8 +204,13 @@ class Material(BaseJsonIO):
     def update_from_dict(self, values: Mapping[str, Number], relation_name: str = ""):
         """Update the properties from a dictionary of property name to values.
 
-        If the property is stochastic, the mean value of the distribution is made equal
-        to the new value, keeping other distribution parameters equal.
+        If the distribution of a property is ``Normal``, it is scaled such that its
+        mean is the new value, its coefficient of variation being kept.
+        A ``Uniform`` distribution is left unchanged.
+
+        Raises:
+            ValueError: If the new value of a property is out of its bounds, or if its
+                distribution cannot be scaled to it. No property is then updated.
         """
 
         material_relations = (
@@ -216,20 +222,16 @@ class Material(BaseJsonIO):
                 if mat_rel.name == relation_name
             ]
         )
-        for name, value in values.items():
-            for material_relation in material_relations:
-                for prop in material_relation.properties:
-                    if prop.name == name:
-                        prop.value = value
-                        # TODO identify uncertain properties in another way than by
-                        #  this indirect check
-                        # The supported distributions are enforced at
-                        # ``MaterialProperty`` construction, so only Normal needs its
-                        # parameters updated here (Uniform and deterministic are
-                        # left untouched).
-                        if prop.distribution.name == "Normal":
-                            prop.distribution.sigma *= value / prop.distribution.mu
-                            prop.distribution.mu = value
+        updates = [
+            (prop, prop._get_updated(value))
+            for name, value in values.items()
+            for material_relation in material_relations
+            for prop in material_relation.properties
+            if prop.name == name
+        ]
+        for prop, updated_prop in updates:
+            prop.value = updated_prop.value
+            prop.distribution = updated_prop.distribution
 
     # def update_from_dict(self, values: Mapping[str, Number]):
     #     """Set deterministic values from a dictionary."""
@@ -249,21 +251,41 @@ class Material(BaseJsonIO):
 
         Note:
             The deterministic values are not updated.
+
+        Raises:
+            TypeError: If a distribution is defined by its raw parameters.
+            ValueError: If a distribution is not supported by a material property.
+                In both cases, no property is updated.
         """
         name_to_property = {
             prop.name: prop
             for mat_rel in self.material_relations
             for prop in mat_rel.properties
         }
+        updates = []
         for name, distribution in parameter_space.distributions.items():
-            if name in name_to_property:
-                p = name_to_property[name]
-                distribution = DistributionParameters(
-                    **distribution.marginals[0].vimseo_settings.model_dump()
+            if name not in name_to_property:
+                continue
+
+            settings = distribution.marginals[0].vimseo_settings
+            if isinstance(settings, InterfacedDistributionSettings):
+                msg = (
+                    f"The {settings.name} distribution of the material property {name} "
+                    f"is defined by {type(settings).__name__}, which is not supported: "
+                    f"use {DistributionParameters.__name__}."
                 )
-                p.distribution = distribution
-                p.distribution.lower_bound = p.lower_bound
-                p.distribution.upper_bound = p.upper_bound
+                raise TypeError(msg)
+
+            prop = name_to_property[name]
+            updates.append((
+                prop,
+                MaterialProperty(**{
+                    **prop.model_dump(),
+                    "distribution": settings.model_dump(),
+                }),
+            ))
+        for prop, updated_prop in updates:
+            prop.distribution = updated_prop.distribution
 
     def to_parameter_space(self, variable_names: Iterable[str] = ()):
         """Return the material as a parameter space.

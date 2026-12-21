@@ -153,19 +153,27 @@ def test_update(tmp_wd):
     ]
 
 
-def test_update_from_statistics(tmp_wd):
+@pytest.mark.parametrize(
+    ("distribution_name", "distribution_options"),
+    [
+        ("Normal", (1.0, 0.05)),
+        ("WeibullMin", (1.0, 2.0, 1.5)),
+        ("Exponential", (1.0, 0.0)),
+    ],
+)
+def test_update_from_statistics(tmp_wd, distribution_name, distribution_options):
     """Check that the space of parameters can be replaced by the one of a
     :class:`.StatisticsResult` without ``execute``."""
     space_for_sample_generation = ParameterSpace()
     space_for_sample_generation.add_random_variable(
         "x1",
         "OTDistribution",
-        interfaced_distribution="Normal",
-        parameters=(1.0, 0.05),
+        interfaced_distribution=distribution_name,
+        parameters=distribution_options,
     )
     samples = space_for_sample_generation.compute_samples(n_samples=10)
     statistics_analysis_node = StatisticsAnalysisNode()
-    statistics_analysis_node._options["tested_distributions"] = ["Normal"]
+    statistics_analysis_node._options["tested_distributions"] = [distribution_name]
     statistics_analysis_node.execute(
         dataset=Dataset.from_array(samples, variable_names=["x1"])
     )
@@ -176,6 +184,12 @@ def test_update_from_statistics(tmp_wd):
     )
     space_analysis_node.update(statistics=statistics_analysis_node.result)
     assert space_analysis_node.parameter_space.variable_names == ["x1"]
+    marginal = space_analysis_node.parameter_space.distributions["x1"].marginals[0]
+    assert marginal.vimseo_settings.name == distribution_name
+    fitted_distribution = statistics_analysis_node.result.analysis.distributions["x1"]
+    assert _get_parameters(space_analysis_node, "x1") == list(
+        _get_fitted_distribution_parameters(fitted_distribution.value)
+    )
 
 
 def test_save_and_load_json(tmp_wd):

@@ -117,8 +117,8 @@ def validation_point():
         DistributionParameters(name="Normal", sigma=0.05, mu=1.0),
         DistributionParameters(name="Uniform", lower=0.0, upper=2.0),
         DistributionParameters(name="Triangular", lower=-1.0, upper=1.0, mode=0.0),
-        DistributionParameters(name="Weibull", parameters=(1.0, 2.0, 0.0)),
-        DistributionParameters(name="Exponential", parameters=(1.0, 0.0)),
+        DistributionParameters(name="Weibull", location=0.0, scale=1.0, shape=2.0),
+        DistributionParameters(name="Exponential", loc=0.0, rate=1.0),
     ],
 )
 def test_input_space(tmp_wd, distribution, is_measured):
@@ -154,16 +154,10 @@ def test_input_space(tmp_wd, distribution, is_measured):
     input_space = validation_point_analysis_node._build_space(
         uncertain_input_space, measured_data
     )
-    if distribution.name == "Weibull":
-        assert (
-            input_space.distributions["x1"].marginals[0].vimseo_settings.name
-            == "WeibullMin"
-        )
-    else:
-        assert (
-            input_space.distributions["x1"].marginals[0].vimseo_settings.name
-            == distribution.name
-        )
+    assert (
+        input_space.distributions["x1"].marginals[0].vimseo_settings.name
+        == distribution.name
+    )
     assert input_space.uncertain_variables == ["x1"]
 
 
