@@ -97,11 +97,11 @@ plasticity, ...), and each material relation holds material properties:
 The `distribution` makes the property stochastic. Its `name` is one of:
 
 - `Normal`, with the mean `mu` and the standard deviation `sigma`,
-- `Uniform`, with the bounds `lower` and `upper`, equal to the bounds of the property.
+- `Uniform`, with the bounds `lower` and `upper`.
 
 The distribution is truncated to the bounds of the property, so that its samples are
-valid values of the property. Truncating a `Uniform` distribution to bounds wider than
-its own ones is an error.
+valid values of the property. The bounds of the property beyond those of a `Uniform`
+distribution have no effect on it.
 
 ## Rules
 

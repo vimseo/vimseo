@@ -256,6 +256,28 @@ def test_update_uniform_distribution_keeps_parameters():
     assert prop.distribution.name == "Uniform"
 
 
+@pytest.mark.parametrize(
+    "names", [("lower", "upper"), ("minimum", "maximum")], ids=["current", "legacy"]
+)
+@pytest.mark.parametrize("bounds", [{}, {"lower_bound": 80.0, "upper_bound": 130.0}])
+def test_to_parameter_space_uniform(names, bounds):
+    """Check that a uniform property whose bounds are wider than its distribution, as
+    the default ones, can be exported as a parameter space."""
+    prop = MaterialProperty(
+        name="x",
+        value=100.0,
+        distribution={"name": "Uniform", names[0]: 90.0, names[1]: 110.0},
+        **bounds,
+    )
+    material = Material(
+        name="m",
+        material_relations=[MaterialRelation(name="r", properties=[prop])],
+    )
+    distribution = material.to_parameter_space().distributions["x"]
+    assert distribution.math_lower_bound == pytest.approx([90.0])
+    assert distribution.math_upper_bound == pytest.approx([110.0])
+
+
 @pytest.mark.parametrize("distribution_name", ["Triangular", "Weibull", "Exponential"])
 def test_unsupported_distribution_raises(distribution_name):
     """Building a property with an unsupported distribution raises."""

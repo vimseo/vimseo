@@ -19,6 +19,9 @@ import contextlib
 from collections import defaultdict
 from typing import TYPE_CHECKING
 
+from numpy import maximum
+from numpy import minimum
+
 from vimseo.utilities.distribution import DistributionParameters
 from vimseo.utilities.distribution import InterfacedDistributionSettings
 
@@ -47,6 +50,20 @@ _NATIVE_FIELD_NAMES = {
     "upper": "maximum",
 }
 
+_SUPPORT_LOWER_BOUND_NAMES = {
+    "OTUniformDistribution": "lower",
+    "OTTriangularDistribution": "lower",
+    "OTWeibullDistribution": "location",
+    "OTExponentialDistribution": "loc",
+}
+"""The parameter giving the lower bound of the support of a distribution, if finite."""
+
+_SUPPORT_UPPER_BOUND_NAMES = {
+    "OTUniformDistribution": "upper",
+    "OTTriangularDistribution": "upper",
+}
+"""The parameter giving the upper bound of the support of a distribution, if finite."""
+
 # gemseo's ``OTWeibullDistribution`` always builds a WeibullMin (or
 # WeibullMax) OpenTURNS distribution under the hood, and
 # ``add_random_variable_interface`` canonicalizes the attached settings'
@@ -63,15 +80,26 @@ _CANONICAL_TO_CONSTRUCTIBLE_NAME = {
 def _to_native_parameters(
     distribution_name: str, settings: DistributionParameters
 ) -> dict:
-    """Convert vimseo's generic distribution settings to gemseo's native kwargs."""
+    """Convert vimseo's generic distribution settings to gemseo's native kwargs.
+
+    A truncation bound beyond the support of the distribution has no effect, but gemseo
+    rejects it: it is replaced by the bound of the support.
+    """
     dumped = settings.model_dump()
     parameters = {
         _NATIVE_FIELD_NAMES.get(name, name): dumped[name]
         for name in OPTIONS_PER_DISTRIBUTION[distribution_name]
     }
-    for bound in ("lower_bound", "upper_bound"):
-        if dumped.get(bound) is not None:
-            parameters[bound] = dumped[bound]
+    for bound, support_names, restrict in (
+        ("lower_bound", _SUPPORT_LOWER_BOUND_NAMES, maximum),
+        ("upper_bound", _SUPPORT_UPPER_BOUND_NAMES, minimum),
+    ):
+        value = dumped.get(bound)
+        if value is None:
+            continue
+        if distribution_name in support_names:
+            value = restrict(value, dumped[support_names[distribution_name]]).tolist()
+        parameters[bound] = value
     return parameters
 
 

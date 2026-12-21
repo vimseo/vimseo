@@ -21,6 +21,7 @@ from pathlib import Path
 import pytest
 from gemseo.algos.parameter_space import ParameterSpace
 from numpy import array
+from numpy import inf
 from numpy import maximum
 from numpy import minimum
 from numpy import sign
@@ -135,6 +136,114 @@ def test_random_variable_interface_with_gemseo(
             parameter_space,
             "x1",
             **settings.model_dump(),
+        )
+
+
+@pytest.mark.parametrize(
+    ("settings", "support"),
+    [
+        ({"name": "Uniform", "lower": 90.0, "upper": 110.0}, (90.0, 110.0)),
+        (
+            {"name": "Triangular", "lower": 90.0, "mode": 95.0, "upper": 110.0},
+            (90.0, 110.0),
+        ),
+        (
+            {"name": "Weibull", "location": 90.0, "scale": 10.0, "shape": 2.0},
+            (90.0, inf),
+        ),
+        ({"name": "Exponential", "loc": 90.0, "rate": 0.1}, (90.0, inf)),
+        ({"name": "Normal", "mu": 100.0, "sigma": 5.0}, (-inf, inf)),
+    ],
+)
+@pytest.mark.parametrize(
+    ("lower_bound", "upper_bound"),
+    [(80.0, 130.0), (80.0, 105.0), (95.0, 130.0), (80.0, None)],
+)
+@pytest.mark.parametrize("size", [1, 2])
+def test_truncation_beyond_support(settings, support, lower_bound, upper_bound, size):
+    """Check that a truncation bound beyond the support of the distribution has no
+    effect, whereas gemseo rejects it, and that the other one still applies."""
+    parameter_space = ParameterSpace()
+    add_random_variable_interface(
+        parameter_space,
+        "x",
+        DistributionSettings(
+            **settings, lower_bound=lower_bound, upper_bound=upper_bound
+        ),
+        size=size,
+    )
+    marginals = parameter_space.distributions["x"].marginals
+    assert len(marginals) == size
+    for marginal in marginals:
+        assert marginal.math_lower_bound == max(lower_bound, support[0])
+        assert marginal.math_upper_bound == min(
+            inf if upper_bound is None else upper_bound, support[1]
+        )
+        # The settings are kept as given.
+        assert marginal.vimseo_settings.lower_bound == lower_bound
+        assert marginal.vimseo_settings.upper_bound == upper_bound
+
+
+@pytest.mark.parametrize(
+    "settings",
+    [
+        {"name": "Uniform", "lower": 90.0, "upper": 110.0},
+        {"name": "Triangular", "lower": 90.0, "mode": 95.0, "upper": 110.0},
+        {"name": "Weibull", "location": 90.0, "scale": 10.0, "shape": 2.0},
+        {"name": "Exponential", "loc": 90.0, "rate": 0.1},
+        {"name": "Normal", "mu": 100.0, "sigma": 5.0},
+    ],
+)
+def test_default_bounds_do_not_truncate(settings):
+    """Check that the default bounds of a material property do not modify the
+    distribution."""
+    marginals = []
+    for bounds in ({}, {"lower_bound": -1e12, "upper_bound": 1e12}):
+        parameter_space = ParameterSpace()
+        add_random_variable_interface(
+            parameter_space, "x", DistributionSettings(**settings, **bounds)
+        )
+        marginals.append(parameter_space.distributions["x"].marginals[0])
+    assert marginals[1].mean == pytest.approx(marginals[0].mean)
+    assert marginals[1].standard_deviation == pytest.approx(
+        marginals[0].standard_deviation
+    )
+
+
+def test_truncation_beyond_support_per_component():
+    """Check that the truncation bounds of a vector are handled per component."""
+    parameter_space = ParameterSpace()
+    add_random_variable_interface(
+        parameter_space,
+        "x",
+        DistributionSettings(
+            name="Uniform",
+            lower=[90.0, 0.0],
+            upper=[110.0, 1.0],
+            lower_bound=[80.0, 0.5],
+            upper_bound=[105.0, 2.0],
+        ),
+        size=2,
+    )
+    marginals = parameter_space.distributions["x"].marginals
+    assert [marginal.math_lower_bound for marginal in marginals] == [90.0, 0.5]
+    assert [marginal.math_upper_bound for marginal in marginals] == [105.0, 1.0]
+
+
+@pytest.mark.parametrize("bounds", [(120.0, 130.0), (70.0, 80.0)])
+def test_truncation_outside_support(bounds):
+    """Check that a truncation interval disjoint from the support is still rejected."""
+    with pytest.raises(ValueError, match="truncation bound"):
+        add_random_variable_interface(
+            ParameterSpace(),
+            "x",
+            DistributionSettings(
+                name="Uniform",
+                lower=90.0,
+                upper=110.0,
+                lower_bound=bounds[0],
+                upper_bound=bounds[1],
+            ),
         )
 
 
