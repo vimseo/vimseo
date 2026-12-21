@@ -61,7 +61,9 @@ name: TensileCoupon                       # the name of the model
 discipline: tensile_coupon:TensileCoupon  # the discipline class, as module:Class
 discipline_path: .                        # the directory of the module, if not installed
 discipline_options: {n_points: 100}       # the arguments of the discipline constructor
+constructor_input_names: [n_points]       # the ones which change the results
 load_case: Dummy                          # the load case, Dummy by default
+version: "1.0"                            # the version of the model, between quotes
 summary: A tensile coupon with a bilinear elasto-plastic behaviour.
 material: coupon_material.json            # the material JSON file
 input_grammar: TensileCoupon_input.json   # the JSON grammar file replacing the discipline one
@@ -95,6 +97,88 @@ No development installation is needed: the discipline module is imported from
 
 See the example
 [Declare a model wrapping a GEMSEO discipline in a YAML file](../generated/runnable_examples/02_integrated_models/plot_06_declarative_model.md).
+
+## Version of a model
+
+The cache of a model finds a simulation by its inputs. It cannot see that the code of the
+model has changed, and would return the results of the older code. So declare a version,
+and change it each time the results of the model change:
+
+```python
+class MyModel(PreRunPostModel):
+    VERSION = "1.1"
+```
+
+The version is the input `model_version` of the model:
+
+- the simulations cached with another version are not used, and are found again if you go
+  back to that version,
+- the archived simulations can be filtered by version:
+
+```python
+from vimseo.api import open_model_results
+
+results = open_model_results(model_name="MyModel")
+results.filter("`inputs.model_version` == '1.1'")
+```
+
+This input is read-only: `execute` raises an error if it receives another version, since
+the installed code only computes its own version.
+
+The simulations of a model are not found in its cache any more once a version is added to
+it, so they are run again. A model without version does not have this input.
+
+## Arguments of the constructor which change the results
+
+The cache cannot see either that two models were created with different arguments. Name the
+arguments which change the results, so that they are inputs of the model:
+
+```python
+class MyModel(PreRunPostModel):
+    CONSTRUCTOR_INPUT_NAMES = ("element_type", "is_nonlinear", "hardening_law")
+
+    def __init__(
+        self,
+        load_case_name,
+        element_type="C3D8",
+        is_nonlinear=True,
+        hardening_law={"name": "power", "exponent": 0.2},
+        **options,
+    ):
+        ...
+```
+
+You have nothing else to write: the values given to the constructor, or the default ones,
+are recorded when the model is created. The simulations cached with other values are not
+used, and the archived simulations can be filtered:
+
+```python
+MyModel("Dummy", element_type="C3D20").execute()
+
+results = open_model_results(model_name="MyModel")
+results.filter("`inputs.element_type` == 'C3D20' and `inputs.is_nonlinear` == True")
+results.varying_inputs()
+```
+
+As the version, these inputs are read-only: create one model per value to compare several
+values. If a parameter is to be varied by an analysis, e.g. a design of experiments, make it
+an ordinary input, read by a component, rather than an argument of the constructor.
+
+An argument is a number, a string, a boolean, a path, a sequence of them or a dictionary;
+creating the model fails with another type, including `None`. A dictionary keeps its content
+and is the item of an array, as any scalar: `inputs["hardening_law"][0]["name"]`. Only the
+numbers, the strings and the booleans can be used in `filter` and `varying_inputs`.
+
+In the YAML file of a declared model, `constructor_input_names` names some of the
+`discipline_options`. For a `BaseDisciplineModel` written in Python, whose discipline is
+already created, declare the arguments of the discipline too:
+
+```python
+class MyModel(BaseDisciplineModel):
+    _DISCIPLINE_OPTIONS = {"n_points": 100}
+    _DISCIPLINE = MyDiscipline(**_DISCIPLINE_OPTIONS)
+    CONSTRUCTOR_INPUT_NAMES = ("n_points",)
+```
 
 ## Integration of a pure Python model as a pre-run-post component model
 

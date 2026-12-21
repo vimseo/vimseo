@@ -21,6 +21,7 @@ from numbers import Number
 from typing import TYPE_CHECKING
 
 from gemseo.core.discipline.discipline_data import DisciplineData
+from numpy import bool_
 from numpy import ndarray
 
 from vimseo.core.model_metadata import DEFAULT_METADATA
@@ -85,8 +86,9 @@ SUMMARY_METADATA_NAMES = (
 
 
 def _is_scalar(value: object) -> bool:
-    """Return whether a value is a number or a string, to be a column of a summary."""
-    return isinstance(value, (Number, str)) and not isinstance(value, bool)
+    """Return whether a value is a number, a boolean or a string, to be a column of a
+    summary."""
+    return isinstance(value, (Number, str, bool_))
 
 
 def create_simulation_summary(

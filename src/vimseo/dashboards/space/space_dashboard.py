@@ -98,7 +98,13 @@ def space_dashboard():
             loaded_parameter_space
         )
     st.sidebar.multiselect(
-        "variable_names", model.input_grammar.names, key="variable_names"
+        "variable_names",
+        [
+            name
+            for name in model.input_grammar.names
+            if name not in model.context_variable_names
+        ],
+        key="variable_names",
     )
 
     # 4. The settings of the loaded parameter space.

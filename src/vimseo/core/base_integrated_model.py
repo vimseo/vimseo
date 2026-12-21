@@ -24,16 +24,20 @@ from copy import copy
 from copy import deepcopy
 from dataclasses import asdict
 from datetime import datetime
+from datetime import timezone
 from functools import cache
 from pathlib import Path
 from re import match
+from shutil import copy2
 from subprocess import CalledProcessError
 from time import time
 from typing import TYPE_CHECKING
+from typing import Any
 from typing import ClassVar
 
 import numpy as np
 from gemseo import READ_ONLY_EMPTY_DICT
+from gemseo.caches.hdf5_cache import HDF5Cache
 from gemseo.caches.simple_cache import SimpleCache
 from gemseo.core.chains.chain import MDOChain
 from gemseo.core.discipline.base_discipline import CacheType
@@ -53,8 +57,14 @@ from strenum import StrEnum
 import vimseo
 from vimseo.analysis_nodes.post_analysis_nodes.plot_parameters import Plot
 from vimseo.analysis_nodes.post_analysis_nodes.plot_parameters import merge_plots
+from vimseo.core.constructor_inputs import pop_constructor_arguments
+from vimseo.core.constructor_inputs import record_constructor_arguments
+from vimseo.core.context_inputs import ContextInputNames
+from vimseo.core.context_inputs import is_same_value
+from vimseo.core.context_inputs import to_input_value
 from vimseo.core.gemseo_discipline_wrapper import GemseoDisciplineWrapper
 from vimseo.core.load_case_factory import LoadCaseFactory
+from vimseo.core.model_cache import ModelCache
 from vimseo.core.model_description import ModelDescription
 from vimseo.core.model_metadata import DEFAULT_METADATA
 from vimseo.core.model_metadata import MetaData
@@ -78,9 +88,9 @@ if TYPE_CHECKING:
     from collections.abc import Mapping
     from collections.abc import Sequence
 
-    from gemseo.caches.hdf5_cache import HDF5Cache
     from gemseo.core.discipline.discipline_data import DisciplineData
     from gemseo.typing import StrKeyMapping
+    from numpy import ndarray
     from plotly.graph_objs import Figure
 
     from vimseo.core.components.external_software_component import BaseComponent
@@ -287,6 +297,26 @@ class IntegratedModel(GemseoDisciplineWrapper):
     """A brief description of the model (purpose, range of application, hypothesis,
     limitations, similar models)."""
 
+    VERSION: ClassVar[str] = ""
+    """The version of the model, to be changed when the results of the model change.
+
+    It is the read-only input ``model_version`` of the model. So the results cached with
+    another version are not used, and the archived simulations can be filtered by
+    version. If empty, the model does not have this input. A subclass inherits the
+    version of its parent class unless it declares its own."""
+
+    CONSTRUCTOR_INPUT_NAMES: ClassVar[Sequence[str]] = ()
+    """The names of the arguments of the constructor which change the results.
+
+    They are read-only inputs of the model, whose values are the ones given to the
+    constructor, or their default values. So the results cached with another value are
+    not used, and the archived simulations can be filtered by them. To compare several
+    values, create one model per value; to vary a parameter in an analysis, make it an
+    input of a component instead.
+
+    An argument is a number, a string, a boolean, a path, a sequence of them or a
+    dictionary, which is the item of an array of length one."""
+
     NUMERICAL_VARIABLE_NAMES: ClassVar[Sequence[str]] = []
     """The input variable names which are numerical parameters."""
 
@@ -332,12 +362,29 @@ class IntegratedModel(GemseoDisciplineWrapper):
         )
 
     def __init_subclass__(cls, **kwargs):
-        """Reject the models still declaring the removed ``CURVES`` attribute.
+        """Check the class attributes of the model.
 
         Raises:
-            AttributeError: When the model declares ``CURVES``.
+            AttributeError: When the model declares the removed attribute ``CURVES``.
+            TypeError: When the version of the model is not a string, or the names of
+                its constructor inputs are not a sequence of strings.
         """
         super().__init_subclass__(**kwargs)
+        if not isinstance(cls.VERSION, str):
+            msg = (
+                f"The class attribute VERSION of {cls.__name__} must be a string, "
+                f"not {cls.VERSION!r}."
+            )
+            raise TypeError(msg)
+        names = cls.CONSTRUCTOR_INPUT_NAMES
+        if isinstance(names, str) or not all(isinstance(name, str) for name in names):
+            msg = (
+                f"The class attribute CONSTRUCTOR_INPUT_NAMES of {cls.__name__} must be "
+                f"a sequence of strings, not {names!r}."
+            )
+            raise TypeError(msg)
+        if names:
+            record_constructor_arguments(cls, IntegratedModel)
         if "CURVES" in cls.__dict__:
             msg = (
                 f"The class attribute CURVES of {cls.__name__} has been replaced by "
@@ -441,6 +488,9 @@ class IntegratedModel(GemseoDisciplineWrapper):
         if MetaDataNames.error_code.value in self.input_grammar:
             del self.input_grammar[MetaDataNames.error_code.value]
         self.default_input_data = self._chain.default_input_data
+        self._context_input_data = self.__create_context_input_data()
+        self.input_grammar.update_from_data(self._context_input_data)
+        self.default_input_data.update(self._context_input_data)
         for name in self.input_grammar.names:
             self.input_grammar.required_names.add(name)
 
@@ -522,6 +572,76 @@ class IntegratedModel(GemseoDisciplineWrapper):
         # executions of the model instance.
         self._chain.exec_time = 0.0
 
+    def _get_constructor_arguments(self) -> dict[str, Any]:
+        """Return the arguments which can be named in ``CONSTRUCTOR_INPUT_NAMES``."""
+        return pop_constructor_arguments(self)
+
+    def __create_context_input_data(self) -> dict[str, ndarray]:
+        """Create the values of the context inputs, see :mod:`.context_inputs`.
+
+        Raises:
+            TypeError: If the value of an argument of the constructor cannot be an
+                input.
+            ValueError: If a component already has an input with the same name, or a
+                name is not the one of an argument of the constructor.
+        """
+        data = {}
+        if self.VERSION:
+            name = ContextInputNames.model_version.value
+            if name in self.input_grammar:
+                msg = (
+                    f"The model {self.name} declares a VERSION, but its components "
+                    f"already have an input named '{name}'."
+                )
+                raise ValueError(msg)
+            data[name] = array([self.VERSION])
+
+        arguments = self._get_constructor_arguments()
+        for name in self.CONSTRUCTOR_INPUT_NAMES:
+            prefix = f"The constructor input '{name}' of the model {self.name}"
+            if name in self.input_grammar or name in data:
+                msg = f"{prefix} is already an input of the model."
+                raise ValueError(msg)
+            if name not in arguments:
+                msg = (
+                    f"{prefix} is not an argument of its constructor. Name it in the "
+                    f"signature of the constructor, or in the options of the discipline."
+                )
+                raise ValueError(msg)
+            try:
+                data[name] = to_input_value(arguments[name])
+            except TypeError as error:
+                msg = (
+                    f"{prefix} cannot be an input: {error}. Its value is "
+                    f"{arguments[name]!r}; it must be a number, a string, a boolean, a "
+                    f"path, a sequence of them or a dictionary."
+                )
+                raise TypeError(msg) from error
+        return data
+
+    def __check_context_inputs(self, input_data: StrKeyMapping) -> None:
+        """Check that the context inputs have the values set by the model.
+
+        Args:
+            input_data: The input data passed to the model, completed by its default
+                input data.
+
+        Raises:
+            RuntimeError: If a context input has another value. It is not a
+                ``ValueError``, since a GEMSEO DOE skips the samples raising it.
+        """
+        for name, value in self._context_input_data.items():
+            # The name of the input in a process with namespaces, e.g. a calibration.
+            name = self.input_grammar.to_namespaced.get(name, name)
+            passed_value = input_data.get(name, self.default_input_data.get(name))
+            if not is_same_value(value, passed_value):
+                msg = (
+                    f"The input '{name}' of the model {self.name} is read-only: its "
+                    f"value is {value.tolist()}, not {passed_value!r}. It tells which model "
+                    f"computes the results: create another model to change it."
+                )
+                raise RuntimeError(msg)
+
     def _set_differentiated_names(self, component_with_jacobian):
         self._differentiated_input_names = (
             component_with_jacobian._differentiated_input_names
@@ -546,6 +666,7 @@ class IntegratedModel(GemseoDisciplineWrapper):
             self.load_case,
             self.get_dataflow(),
             default_inputs_by_group,
+            version=self.VERSION,
         )
 
     @property
@@ -591,6 +712,14 @@ class IntegratedModel(GemseoDisciplineWrapper):
         )
 
     @property
+    def context_variable_names(self) -> list[str]:
+        """The names of the read-only input variables which tell what the model is.
+
+        See :mod:`.context_inputs`.
+        """
+        return list(self._context_input_data)
+
+    @property
     def geometrical_variable_names(self):
         """The input variable names which are geometrical parameters."""
         return copy([
@@ -601,6 +730,7 @@ class IntegratedModel(GemseoDisciplineWrapper):
                 self.material_variable_names
                 + self.numerical_variable_names
                 + self.boundary_condition_variable_names
+                + self.context_variable_names
             )
         ])
 
@@ -631,11 +761,55 @@ class IntegratedModel(GemseoDisciplineWrapper):
         self,
         input_data: StrKeyMapping = READ_ONLY_EMPTY_DICT,
     ) -> DisciplineData:
+        self.__check_context_inputs(input_data)
         output_data = super().execute(input_data)
         # Done here and not in ``_run``, which is skipped when the outputs are
         # retrieved from the cache: the simulation is used by the analysis node all the same.
         record_simulation_from_outputs(output_data)
         return output_data
+
+    def _can_load_cache(self, input_data: StrKeyMapping) -> bool:
+        # Overridden to detect a cache written by an older version of the model,
+        # whose outputs do not match the output grammar any more
+        # (e.g. after an output or a metadata is renamed):
+        # such a cache is backed up and cleared, and the model is executed.
+        try:
+            cache_entry = self.cache[input_data]
+        except KeyError:
+            # An output of the cached entry is not in the output grammar any more.
+            cache_entry = None
+        else:
+            if not cache_entry.outputs:
+                return False
+
+        if (
+            cache_entry is None
+            or not self.output_grammar.required_names <= cache_entry.outputs.keys()
+        ):
+            self.__discard_stale_cache()
+            return False
+
+        self._set_data_from_cache(cache_entry)
+        return True
+
+    def __discard_stale_cache(self) -> None:
+        """Back up the cache file and clear the cache."""
+        message = (
+            f"The cache of {self.name} holds outputs that do not match "
+            "its output grammar, e.g. written by an older version of the model"
+        )
+        cache_file_path = Path(self._cache_file_path)
+        if isinstance(self.cache, HDF5Cache) and cache_file_path.is_file():
+            # A copy rather than a move, since the file may be held open.
+            backup_path = cache_file_path.with_name(
+                f"{cache_file_path.stem}.stale-"
+                f"{datetime.now(timezone.utc):%Y%m%dT%H%M%S}{cache_file_path.suffix}"
+            )
+            copy2(cache_file_path, backup_path)
+            message += f"; it is backed up to {backup_path}"
+
+        LOGGER.warning("%s, then cleared.", message)
+        self.cache.clear()
 
     def _run(self, input_data):
         start_time = time()
@@ -1163,6 +1337,23 @@ class IntegratedModel(GemseoDisciplineWrapper):
     def archive_manager(self):
         """The archive manager."""
         return self._archive_manager
+
+    def set_cache(
+        self,
+        cache_type: CacheType,
+        tolerance: float = 0.0,
+        **kwargs: Any,
+    ) -> None:
+        if cache_type != CacheType.HDF5:
+            super().set_cache(cache_type, tolerance=tolerance, **kwargs)
+            return
+        kwargs.setdefault("hdf_node_path", self.name)
+        self.cache = ModelCache(
+            tolerance=tolerance,
+            input_data_converter=self.input_grammar.data_converter,
+            output_data_converter=self.output_grammar.data_converter,
+            **kwargs,
+        )
 
     def reset_cache(self, new_cache_path: str | Path):
         """Create a new cache with another file path.
