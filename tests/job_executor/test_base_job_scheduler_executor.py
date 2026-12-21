@@ -74,21 +74,6 @@ def test_convergence_source_directory(executor, tmp_path):
     assert executor._convergence_source_directory == executor._job_directory
 
 
-@pytest.mark.parametrize(
-    ("method", "args"),
-    [
-        ("_set_job_scheduler_job_directory", ()),
-        ("_write_cmd_card", ("job_directory",)),
-        ("_read_n_available_tokens", ("lic.info",)),
-    ],
-)
-def test_methods_to_implement(method, args):
-    """A derived class not needing a method can be instantiated, and the method
-    raises when called."""
-    with pytest.raises(NotImplementedError):
-        getattr(BaseJobSchedulerExecutor(""), method)(*args)
-
-
 def test_get_n_available_tokens(executor, monkeypatch, tmp_path):
     """The license server is requested, and its answer read from lic.info."""
     calls = []

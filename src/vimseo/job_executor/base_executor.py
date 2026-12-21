@@ -25,6 +25,7 @@ import subprocess
 import sys
 import threading
 import time
+from multiprocessing import parent_process
 from pathlib import Path
 from typing import TYPE_CHECKING
 from typing import Any
@@ -130,7 +131,7 @@ class JobExecutor(metaclass=GoogleDocstringInheritanceMeta):
         self._reset_run_state()
         self._command_line = self._replace_in_command_line(self._command_template)
         cmd = shlex.split(self._command_line)
-        LOGGER.info(f"Executing command: {self._command_line}")
+        LOGGER.info(f"{self._log_prefix}Executing command: {self._command_line}")
         return self._execute_external_software(cmd, check_subprocess)
 
     def set_options(self, options: BaseUserJobSettings):
@@ -194,6 +195,18 @@ class JobExecutor(metaclass=GoogleDocstringInheritanceMeta):
         """
         return Path(self._job_directory)
 
+    @property
+    def _log_prefix(self) -> str:
+        """The prefix of the lines of the external software in the log.
+
+        In a process of a parallel execution, e.g. a DOE with several processes, it is
+        the name of the job directory, since the lines of the jobs are interleaved in
+        the log. It is empty otherwise.
+        """
+        if parent_process() is None:
+            return ""
+        return f"[job {Path(self._job_directory).name}] "
+
     def _terminate_external_software(self):
         """Terminate the external software if it is still running."""
 
@@ -253,7 +266,9 @@ class JobExecutor(metaclass=GoogleDocstringInheritanceMeta):
                     ]
                 for line in new_lines:
                     if line.strip():
-                        LOGGER.info("%s", format_convergence_line(ext, line))
+                        LOGGER.info(
+                            "%s%s", self._log_prefix, format_convergence_line(ext, line)
+                        )
             except Exception:  # ruff: ignore[blind-except]
                 LOGGER.debug(
                     "Convergence fetching failed for '.%s'", ext, exc_info=True
@@ -319,6 +334,8 @@ class JobExecutor(metaclass=GoogleDocstringInheritanceMeta):
         for reader in readers:
             reader.start()
 
+        log_prefix = self._log_prefix
+
         def log_output_lines(timeout: float) -> None:
             try:
                 log, line = output_lines.get(timeout=timeout)
@@ -326,7 +343,7 @@ class JobExecutor(metaclass=GoogleDocstringInheritanceMeta):
                 return
             while True:
                 if line:
-                    log(line)
+                    log("%s%s", log_prefix, line)
                 try:
                     log, line = output_lines.get_nowait()
                 except queue.Empty:

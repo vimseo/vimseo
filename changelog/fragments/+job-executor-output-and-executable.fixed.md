@@ -15,4 +15,6 @@
   raised a `ValueError`;
 - no longer blocks on an output line without its end;
 - uses the `executable` job option when it is set, instead of always replacing it by
-  `DEFAULT_EXECUTABLE`.
+  `DEFAULT_EXECUTABLE`;
+- prefixes the lines of the external software with the name of the job directory in a
+  parallel execution, where the lines of the jobs are interleaved in the log.

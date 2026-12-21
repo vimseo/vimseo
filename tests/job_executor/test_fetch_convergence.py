@@ -106,3 +106,18 @@ def test_msg_filter_keeps_only_significant_lines(executor, tmp_path, caplog):
 def test_live_tail_is_on_by_default_for_abaqus():
     """``InteractiveAbaqus`` surfaces convergence during the solve by default."""
     assert InteractiveAbaqus("cmd").options["convergence_live_tail"] is True
+
+
+def test_lines_are_tagged_with_the_job_in_a_parallel_run(
+    executor, tmp_path, caplog, monkeypatch
+):
+    """In a process of a parallel run, the lines give their job directory."""
+    monkeypatch.setattr(
+        "vimseo.job_executor.base_executor.parent_process", lambda: "main process"
+    )
+    (tmp_path / "job.sta").write_text("inc 1\n")
+
+    with caplog.at_level(logging.INFO, logger=_LOGGER_NAME):
+        executor._fetch_convergence()
+
+    assert f"[job {tmp_path.name}] ▓▓ SOLVER[sta] ▓▓ inc 1" in caplog.text
