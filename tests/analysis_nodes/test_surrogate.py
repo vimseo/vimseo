@@ -189,6 +189,39 @@ def test_resampling_quality_keeps_the_surrogate_predictions(tmp_wd, settings):
     assert result.qualities["MSEMeasure"][LEARN][0] == pytest.approx(0, abs=1e-12)
 
 
+def test_selection_on_a_subset_of_samples(tmp_wd):
+    """Check that the selected algorithm remains trained on the samples used for the
+    selection."""
+    dataset = IODataset()
+    x = linspace(0.0, 1.0, 8)[:, newaxis]
+    dataset.add_variable("x1", x, group_name=IODataset.INPUT_GROUP)
+    dataset.add_variable("y1", 100.0 * x**2, group_name=IODataset.OUTPUT_GROUP)
+    samples = list(range(6))
+
+    result = SurrogateAnalysisNode().execute(
+        inputs=SurrogateInputs(model=MockModel("LC1"), dataset=dataset),
+        settings=SurrogateSettings(
+            candidates={
+                "RBFRegressor": {
+                    "smooth": [0],
+                    "transformer": [dict(BaseRegressor.DEFAULT_TRANSFORMER)],
+                }
+            },
+            evaluation_methods=[KFOLDS, LEARN],
+            evaluation_options={
+                KFOLDS: {"n_folds": 3, "samples": samples},
+                LEARN: {"samples": None},
+            },
+        ),
+    )
+
+    surrogate = result.model.regression_model
+    assert list(surrogate.learning_samples_indices) == samples
+    # The RBF interpolates its learning samples.
+    assert_allclose(surrogate.predict(x[samples]), 100.0 * x[samples] ** 2, atol=1e-8)
+    assert result.qualities["MSEMeasure"][LEARN][0] == pytest.approx(0, abs=1e-12)
+
+
 def test_selection_reuses_the_qualities_of_the_selected_candidate(
     tmp_wd, mock_dataset, monkeypatch
 ):

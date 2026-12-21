@@ -228,9 +228,10 @@ class SurrogateAnalysisNode(BaseCompositeAnalysisNode):
             best_algo = self._selector.select()
             # The candidates come out of the selection with transformers re-fitted on
             # the last sub-sample of the resampling (see __compute_quality);
-            # train them again to fit their transformers on the whole dataset.
+            # train them again on their own learning samples, which are a subset of the
+            # dataset if the evaluation options of the selection define ``samples``.
             for candidate, _ in self._selector.candidates:
-                candidate.learn()
+                candidate.learn(samples=candidate.learning_samples_indices)
             self.result.model_name = (
                 f"{model.name}.{self._load_case}.{best_algo.__class__.__name__}"
             )
