@@ -18,12 +18,14 @@
 from __future__ import annotations
 
 import logging
-import select
+import queue
 import shlex
 import signal
 import subprocess
 import sys
+import threading
 import time
+from multiprocessing import parent_process
 from pathlib import Path
 from typing import TYPE_CHECKING
 from typing import Any
@@ -81,7 +83,11 @@ class JobExecutor(metaclass=GoogleDocstringInheritanceMeta):
     """The default executable name."""
 
     _IS_BLOCKING_SUBPROCESS = False
-    """Whether the subprocess running the command is blocking."""
+    """Whether to run the command without capturing its output.
+
+    The standard and error outputs of the command then go to the console instead of
+    the logger, and the convergence files are not fetched.
+    """
 
     _USER_JOB_OPTIONS_MODEL: ClassVar[BaseUserJobSettings] = BaseUserJobSettings
     """The pydantic model of the user job options."""
@@ -92,6 +98,13 @@ class JobExecutor(metaclass=GoogleDocstringInheritanceMeta):
 
     _CONVERGENCE_POLL_INTERVAL: ClassVar[float] = 2.0
     """The minimum number of seconds between two convergence reads during a solve."""
+
+    _OUTPUT_FLUSH_TIMEOUT: ClassVar[float] = 5.0
+    """The maximum number of seconds to wait for the end of the outputs of a command
+    once it has exited.
+
+    A process started by the command may keep its outputs open after it exits.
+    """
 
     def __init__(self, command_template: str):
         self._command_line = ""
@@ -115,9 +128,10 @@ class JobExecutor(metaclass=GoogleDocstringInheritanceMeta):
         Args:
             check_subprocess: Whether to raise an error in case of subprocess failure.
         """
+        self._reset_run_state()
         self._command_line = self._replace_in_command_line(self._command_template)
         cmd = shlex.split(self._command_line)
-        LOGGER.info(f"Executing command: {self._command_line}")
+        LOGGER.info(f"{self._log_prefix}Executing command: {self._command_line}")
         return self._execute_external_software(cmd, check_subprocess)
 
     def set_options(self, options: BaseUserJobSettings):
@@ -143,13 +157,25 @@ class JobExecutor(metaclass=GoogleDocstringInheritanceMeta):
         }).model_dump()
 
     def _set_job_options(self, job_directory: Path):
-        """Set the job options."""
+        """Set the job options.
+
+        The executable is :attr:`DEFAULT_EXECUTABLE`, unless the user job options set
+        one.
+        """
         self._job_directory = job_directory
         # A copy, so that the user job options are not changed.
         options = dict(self._user_job_options)
-        options.update({"executable": self.DEFAULT_EXECUTABLE})
+        if not options.get("executable"):
+            options["executable"] = self.DEFAULT_EXECUTABLE
         self._job_options = options
         self._job_name = options.get("job_name", "")
+
+    def _reset_run_state(self) -> None:
+        """Discard the state of the previous execution, at the start of an execution.
+
+        The executors overriding :meth:`execute` call it first.
+        """
+        self._convergence_cursors = {}
 
     @property
     def options(self) -> dict:
@@ -168,6 +194,18 @@ class JobExecutor(metaclass=GoogleDocstringInheritanceMeta):
         executing there, before its output files are copied back.
         """
         return Path(self._job_directory)
+
+    @property
+    def _log_prefix(self) -> str:
+        """The prefix of the lines of the external software in the log.
+
+        In a process of a parallel execution, e.g. a DOE with several processes, it is
+        the name of the job directory, since the lines of the jobs are interleaved in
+        the log. It is empty otherwise.
+        """
+        if parent_process() is None:
+            return ""
+        return f"[job {Path(self._job_directory).name}] "
 
     def _terminate_external_software(self):
         """Terminate the external software if it is still running."""
@@ -228,7 +266,9 @@ class JobExecutor(metaclass=GoogleDocstringInheritanceMeta):
                     ]
                 for line in new_lines:
                     if line.strip():
-                        LOGGER.info("%s", format_convergence_line(ext, line))
+                        LOGGER.info(
+                            "%s%s", self._log_prefix, format_convergence_line(ext, line)
+                        )
             except Exception:  # ruff: ignore[blind-except]
                 LOGGER.debug(
                     "Convergence fetching failed for '.%s'", ext, exc_info=True
@@ -249,31 +289,74 @@ class JobExecutor(metaclass=GoogleDocstringInheritanceMeta):
     ) -> int:
         """Execute a subprocess.
 
+        Its standard and error outputs are logged line by line, while the
+        convergence files are fetched, unless :attr:`_IS_BLOCKING_SUBPROCESS`.
+
         Args:
             cmd: The subprocess command.
             check_subprocess: Whether to check and raise an error if the subprocess fails.
+            activate_convergence_fetching: Whether to fetch the convergence files.
 
         Returns: The error code.
         """
-        if self._is_blocking_subprocess or sys.platform.startswith("win"):
+        if self._is_blocking_subprocess:
             return subprocess.run(cmd, cwd=self._job_directory).returncode
+
+        is_windows = sys.platform.startswith("win")
+        # The subprocess does not receive the Ctrl+C of the user, handled below.
         proc = subprocess.Popen(
             cmd,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             cwd=self._job_directory,
             text=True,
-            start_new_session=True,
+            errors="replace",
+            start_new_session=not is_windows,
+            creationflags=subprocess.CREATE_NEW_PROCESS_GROUP if is_windows else 0,
         )
 
-        self._convergence_cursors = {}
+        # The outputs are read by threads, since select does not support pipes on
+        # Windows, and a line without its end would block a read.
+        output_lines = queue.Queue()
+
+        def read_output(stream, log) -> None:
+            for line in stream:
+                output_lines.put((log, line.rstrip("\n")))
+
+        readers = [
+            threading.Thread(
+                target=read_output, args=(proc.stdout, LOGGER.info), daemon=True
+            ),
+            threading.Thread(
+                target=read_output, args=(proc.stderr, LOGGER.error), daemon=True
+            ),
+        ]
+        for reader in readers:
+            reader.start()
+
+        log_prefix = self._log_prefix
+
+        def log_output_lines(timeout: float) -> None:
+            try:
+                log, line = output_lines.get(timeout=timeout)
+            except queue.Empty:
+                return
+            while True:
+                if line:
+                    log("%s%s", log_prefix, line)
+                try:
+                    log, line = output_lines.get_nowait()
+                except queue.Empty:
+                    return
+
         live_tail = activate_convergence_fetching and self._user_job_options.get(
             "convergence_live_tail", False
         )
         next_convergence_fetch = 0.0
 
-        # Save the original signal handler and install our own to handle SIGINT (Ctrl+C)
-        # gracefully
+        # Install a handler of SIGINT (Ctrl+C) terminating the subprocess gracefully.
+        # A signal handler can only be installed from the main thread.
+        handles_sigint = threading.current_thread() is threading.main_thread()
         original_handler = signal.getsignal(signal.SIGINT)
 
         def sigint_handler(signum, frame):
@@ -283,52 +366,31 @@ class JobExecutor(metaclass=GoogleDocstringInheritanceMeta):
             signal.signal(signal.SIGINT, original_handler)
             self._terminate_external_software()
 
-        signal.signal(signal.SIGINT, sigint_handler)
+        if handles_sigint:
+            signal.signal(signal.SIGINT, sigint_handler)
 
         try:
-            while True:
-                if proc.stdout.closed or proc.stderr.closed:
-                    break
-                # wait for event on stdout and/or stderr
-                r, _, _ = select.select([proc.stdout, proc.stderr], [], [], 0.5)
-                for stream in r:
-                    # ``readline`` returns a single line.
-                    line = stream.readline().rstrip("\n")
-                    if not line:
-                        continue
-                    if stream is proc.stdout:
-                        LOGGER.info(line)
-                    else:
-                        LOGGER.error(line)
-
+            while proc.poll() is None:
+                log_output_lines(timeout=0.5)
                 if live_tail and time.monotonic() >= next_convergence_fetch:
                     self._fetch_convergence_safely()
                     next_convergence_fetch = (
                         time.monotonic() + self._CONVERGENCE_POLL_INTERVAL
                     )
 
-                if proc.poll() is not None:
-                    if activate_convergence_fetching:
-                        self._fetch_convergence_safely()
-                    time.sleep(1)
-                    break
+            # Flush the remaining output.
+            for reader in readers:
+                reader.join(timeout=self._OUTPUT_FLUSH_TIMEOUT)
+            log_output_lines(timeout=0)
 
-            # Flush the remaining output. A stream closed while reading it is not
-            # read again by ``communicate``, which returns ``None`` for it.
-            remaining_stdout, remaining_stderr = proc.communicate()
-            for val in (
-                remaining_stdout.splitlines() if remaining_stdout is not None else []
-            ):
-                LOGGER.info(val)
-            for val in (
-                remaining_stderr.splitlines() if remaining_stderr is not None else []
-            ):
-                LOGGER.error(val)
+            if activate_convergence_fetching:
+                self._fetch_convergence_safely()
 
         finally:
             # In any case, restore the original signal handler
             # and kill the subprocess if it is still running
-            signal.signal(signal.SIGINT, original_handler)
+            if handles_sigint:
+                signal.signal(signal.SIGINT, original_handler)
             if proc.poll() is None:
                 LOGGER.warning("Solver still running, killing it...")
                 self._terminate_external_software()

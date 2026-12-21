@@ -317,3 +317,22 @@ def test_copy_of_fields(tmp_wd):
         / output_data["pyramid"][0]
         == model.archive_manager.job_directory / "Pyramid.vtk"
     )
+
+
+def test_scratch_directory_is_named_by_the_run_id(tmp_wd):
+    """The scratch and archive directories of a simulation have the same name, its
+    run_id, so that parallel simulations do not share a scratch directory."""
+    m = create_model(
+        "MockModelPersistent",
+        "LC1",
+        directory_scratch_persistency=PersistencyPolicy.DELETE_NEVER,
+    )
+    m.set_cache(Discipline.CacheType.NONE)
+
+    run_ids = [m.execute()[MetaDataNames.run_id][0] for _ in range(2)]
+
+    assert m.scratch_job_directory.name == run_ids[-1]
+    assert m.archive_manager.job_directory.name == run_ids[-1]
+    assert {
+        path.name for path in Path("default_scratch/MockModelPersistent/LC1").iterdir()
+    } == set(run_ids)

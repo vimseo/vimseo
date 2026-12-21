@@ -69,8 +69,10 @@ class BaseArchiveSettings(ArchiveLocationSettings):
     job_name: str = Field(
         default="",
         description="The name of the job, used for directory and files naming in the "
-        "scratch and archive. By default, the job name is generated as a "
-        "unique ID.",
+        "scratch and archive. By default, they are named by the unique ``run_id`` of "
+        "the simulation. Do not set it to execute the model in parallel, e.g. in a DOE "
+        "with several processes: the simulations would share the same directories, and "
+        "most of them would fail.",
     )
 
     directory_archive_persistency: PersistencyPolicy = Field(

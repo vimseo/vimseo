@@ -17,14 +17,13 @@ from __future__ import annotations
 
 import logging
 import subprocess
+import threading
 
 import pytest
 
 from vimseo.job_executor.base_executor import JobExecutor
 
 _LOGGER_NAME = "vimseo.job_executor.base_executor"
-
-pytestmark = pytest.mark.skip_under_windows
 
 
 class _StubExecutor(JobExecutor):
@@ -120,3 +119,35 @@ def test_returncode_check_raises(executor):
 
     with pytest.raises(subprocess.CalledProcessError):
         executor._execute_external_software(cmd, check_subprocess=True)
+
+
+def test_error_output_is_logged_as_error(executor, caplog):
+    """The error output is logged at the error level, a last line without its end
+    included."""
+    cmd = ["sh", "-c", "echo out; printf err >&2"]
+
+    with caplog.at_level(logging.INFO, logger=_LOGGER_NAME):
+        executor._execute_external_software(cmd, check_subprocess=False)
+
+    levels = {record.getMessage(): record.levelname for record in caplog.records}
+    assert levels["out"] == "INFO"
+    assert levels["err"] == "ERROR"
+
+
+def test_execution_from_another_thread(executor, caplog):
+    """A subprocess can be executed out of the main thread, where no signal handler
+    can be installed."""
+    returncodes = []
+    cmd = ["sh", "-c", "echo hello"]
+
+    with caplog.at_level(logging.INFO, logger=_LOGGER_NAME):
+        thread = threading.Thread(
+            target=lambda: returncodes.append(
+                executor._execute_external_software(cmd, check_subprocess=False)
+            )
+        )
+        thread.start()
+        thread.join()
+
+    assert returncodes == [0]
+    assert "hello" in caplog.text
