@@ -71,6 +71,8 @@ def get_default_bounds(model, bounds, sign: int) -> dict[str, float]:
     """
     default_bounds = {}
     for name in model.input_grammar.names:
+        if name in model.context_variable_names:
+            continue
         if name in bounds:
             default_bounds[name] = float(bounds[name])
             continue

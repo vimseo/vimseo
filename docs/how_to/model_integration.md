@@ -62,6 +62,7 @@ discipline: tensile_coupon:TensileCoupon  # the discipline class, as module:Clas
 discipline_path: .                        # the directory of the module, if not installed
 discipline_options: {n_points: 100}       # the arguments of the discipline constructor
 load_case: Dummy                          # the load case, Dummy by default
+version: "1.0"                            # the version of the model, between quotes
 summary: A tensile coupon with a bilinear elasto-plastic behaviour.
 material: coupon_material.json            # the material JSON file
 input_grammar: TensileCoupon_input.json   # the JSON grammar file replacing the discipline one
@@ -95,6 +96,36 @@ No development installation is needed: the discipline module is imported from
 
 See the example
 [Declare a model wrapping a GEMSEO discipline in a YAML file](../generated/runnable_examples/02_integrated_models/plot_06_declarative_model.md).
+
+## Version of a model
+
+The cache of a model finds a simulation by its inputs. It cannot see that the code of the
+model has changed, and would return the results of the older code. So declare a version,
+and change it each time the results of the model change:
+
+```python
+class MyModel(PreRunPostModel):
+    VERSION = "1.1"
+```
+
+The version is the input `model_version` of the model:
+
+- the simulations cached with another version are not used, and are found again if you go
+  back to that version,
+- the archived simulations can be filtered by version:
+
+```python
+from vimseo.api import open_model_results
+
+results = open_model_results(model_name="MyModel")
+results.filter("`inputs.model_version` == '1.1'")
+```
+
+This input is read-only: `execute` raises an error if it receives another version, since
+the installed code only computes its own version.
+
+The simulations of a model are not found in its cache any more once a version is added to
+it, so they are run again. A model without version does not have this input.
 
 ## Integration of a pure Python model as a pre-run-post component model
 

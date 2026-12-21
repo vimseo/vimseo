@@ -24,6 +24,7 @@ A YAML file declares the class attributes of a :class:`.BaseDisciplineModel`:
     discipline_path: .
     discipline_options: {n_points: 100}
     load_case: Dummy
+    version: "1.0"
     summary: A tensile coupon with a bilinear elasto-plastic behaviour.
     material: coupon_material.json
     input_grammar: TensileCoupon_input.json
@@ -105,6 +106,12 @@ class ModelDeclaration(BaseModel):
     )
 
     load_case: str = Field(default="Dummy", description="The name of the load case.")
+
+    version: str = Field(
+        default="",
+        description="The version of the model, to be changed when its results change; "
+        "a number is to be written between quotes.",
+    )
 
     summary: str = Field(default="", description="A brief description of the model.")
 
@@ -224,6 +231,7 @@ def create_model_class(
             "__module__": module_name,
             "__doc__": declaration.summary,
             "SUMMARY": declaration.summary,
+            "VERSION": declaration.version,
             "_DISCIPLINE": _LazyDiscipline(declaration),
             "_EXPECTED_LOAD_CASE": declaration.load_case,
             "MATERIAL_FILE": declaration.material or "",
