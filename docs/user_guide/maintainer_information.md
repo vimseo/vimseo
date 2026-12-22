@@ -145,7 +145,7 @@ created by `git worktree add --detach ../vimseo-release X.Y.Z`:
 git fetch upstream gh-pages:gh-pages
 
 # The settings and preparation steps of the doc tox environment.
-export DOCSTRING_INHERITANCE_ENABLE=1 PLOTLY_RENDERER=sphinx_gallery MPLBACKEND=AGG
+export DOCSTRING_INHERITANCE_ENABLE=1 MPLBACKEND=AGG
 # mike runs mkdocs in a subprocess: the doc environment must be in the PATH
 # (.tox/doc/bin on Linux).
 export PATH="$PWD/.tox/doc/Scripts:$PATH"

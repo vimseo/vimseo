@@ -25,7 +25,7 @@
 Global sensitivity analysis: Morris and HSIC
 ============================================
 
-The :class:`~.SensitivityAnalysisNode` ranks the inputs of a model
+The ``SensitivityAnalysisNode`` ranks the inputs of a model
 by their influence on its outputs over a whole parameter space,
 with the Morris or the HSIC method.
 It either samples the model itself
@@ -172,9 +172,9 @@ figures["bar_plot"]
 # %%
 # Using the samples of a DOE prepared in advance
 # ----------------------------------------------
-# The samples can be computed beforehand by a :class:`~.DOEAnalysisNode`,
+# The samples can be computed beforehand by a ``DOEAnalysisNode``,
 # for instance on a cluster,
-# and then its result is passed to the :class:`~.SensitivityAnalysisNode` as ``doe_result``:
+# and then its result is passed to the ``SensitivityAnalysisNode`` as ``doe_result``:
 # the model is not executed again.
 # This result records the DOE algorithm, which the analysis node checks.
 #

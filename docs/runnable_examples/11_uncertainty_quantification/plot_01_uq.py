@@ -18,9 +18,9 @@
 1) Usage of the Uncertainty Quantification
 ==========================================
 
-The :class:`~.StatisticsAnalysisNode` provides methods for quantifying uncertainties
+The ``StatisticsAnalysisNode`` provides methods for quantifying uncertainties
 on a model output.
-The :class:`~.BendingTestAnalytical` is used to illustrate the use of this analysis node.
+The ``BendingTestAnalytical`` is used to illustrate the use of this analysis node.
 """
 
 # %%
@@ -70,7 +70,7 @@ model.default_input_data.update({"imposed_displacement": array([-15.0])})
 # In addition to the model,
 # we need to define the uncertain space over which statistics will be computed.
 # The uncertainty is filled with independent random variables.
-# This operation is performed with the :class:`~.SpaceAnalysisNode`.
+# This operation is performed with the ``SpaceAnalysisNode``.
 # Several builders can be used to construct the distributions.
 space_analysis_node = SpaceAnalysisNode(working_directory="SpaceAnalysisNode_results")
 print(space_analysis_node.get_available_space_builders())
@@ -81,7 +81,7 @@ print(space_analysis_node.get_available_space_builders())
 # the probability distributions of the random variables.
 # Here the uncertain space is built from the model, using the central value of its
 # input variable intervals. A coefficient of variation is used to define the width
-# of the distribution, which is :math:`\pm cov * central\_value`.
+# of the distribution, which is $\pm cov * central\_value$.
 # We consider independent random variables triangularly distributed:
 #
 # !!! note
@@ -149,11 +149,9 @@ print(space_analysis_node.get_available_distributions())
 #           )
 #
 #    In this case, we can use any distribution of
-#    `OpenTURNS <https://openturns.github.io/openturns/latest/user_manual/
-#    probabilistic_modelling.html>`__
+#    [OpenTURNS](https://openturns.github.io/openturns/latest/user_manual/probabilistic_modelling.html)
 #    and
-#    `SciPy <https://docs.scipy.org/doc/scipy/reference/
-#    stats.html#probability-distributions>`__.
+#    [SciPy](https://docs.scipy.org/doc/scipy/reference/stats.html#probability-distributions).
 
 # %%
 # Discover this uncertain space and check its content by printing it:
@@ -174,7 +172,7 @@ dataset = Dataset.from_array(
 )
 
 # %%
-# |gemseo| provides several plots in package :package:`gemseo.post.dataset`.
+# GEMSEO provides several plots in package ``gemseo.post.dataset``.
 # Here, these 200 realizations for a pair of variables are shown in a scatter plot:
 scatter_plot = Scatter(
     dataset,
@@ -190,8 +188,8 @@ fig = scatter_plot.execute(
 fig
 
 # %%
-# Dedicated plots from |v| analysis nodes can also be used.
-# For instance, the :class:`~.SpaceAnalysisNode` provides a scatter matrix plot
+# Dedicated plots from VIMSEO analysis nodes can also be used.
+# For instance, the ``SpaceAnalysisNode`` provides a scatter matrix plot
 # where the diagonal blocks represent the histograms of the random variables
 # while the other blocks represents the value of a variable versus another.
 space_analysis_node.result.plot(show=True, n_samples=200)
@@ -210,10 +208,10 @@ plt.show()
 # ===================
 # Then,
 # we generate 100 input-output samples of the model
-# by sampling the discipline with the :class:`~.DOEAnalysisNode` executed from a design of
-# experiments (DOE). The :class:`~.DOEAnalysisNode` is based on :class:`~.gemseo.core.doe_scenario.DOEScenario`
+# by sampling the discipline with the ``DOEAnalysisNode`` executed from a design of
+# experiments (DOE). The ``DOEAnalysisNode`` is based on GEMSEO's ``DOEScenario``.
 # To place the samples over the input space, we can use an optimal
-# `latin hypercube sampling (LHS) <https://en.wikipedia.org/wiki/Latin_hypercube_sampling>`__ technique.
+# [latin hypercube sampling (LHS)](https://en.wikipedia.org/wiki/Latin_hypercube_sampling) technique.
 #
 # !!! note
 #
@@ -238,7 +236,7 @@ dataset = doe_analysis_node.execute(
 
 # %%
 # The Dataset containing the DOE result is a
-# `Pandas <https://pandas.pydata.org>`__
+# [Pandas](https://pandas.pydata.org)
 # ``DataFrame``.
 # People used to Pandas can go much further in terms of data analysis
 # (filtering, plotting, sorting, ...).
@@ -248,7 +246,7 @@ dataset.to_csv(doe_analysis_node.working_directory / "data.csv", sep=";")
 # %%
 # 4. Compute statistics
 # =====================
-# The :class:`~.StatisticsAnalysisNode` relies on |gemseo| to compute statistics
+# The ``StatisticsAnalysisNode`` relies on GEMSEO to compute statistics
 # on a sampling. It allows to test several probability distributions
 # to find the one that best fits to the output distribution according
 # to a fitting criterion and a selection criterion.
@@ -264,7 +262,7 @@ output_name = output_names[0]
 pprint(StatisticsAnalysisNode().options)
 
 # %%
-# Default options can be overriden through the :meth:`~.StatisticsAnalysisNode.execute` method.
+# Default options can be overriden through the ``StatisticsAnalysisNode.execute`` method.
 # Here the confidence value is modified.
 statistic_analysis_node = StatisticsAnalysisNode(
     working_directory="statistics_analysis_node_results"

@@ -25,11 +25,11 @@
 Usage of the SurrogateAnalysisNode for semi-analytical beam Model
 =========================================================
 
-:class:`~.SurrogateAnalysisNode` provides methods for the generation of surrogate models.
+``SurrogateAnalysisNode`` provides methods for the generation of surrogate models.
 It identifies the best surrogate and associated quality measures within a list of
 default surrogate candidates.
 It uses either a default list of candidates or candidates specified by the user.
-The :class:`~.BendingTestAnalytical` is used to illustrate the use of this analysis node.
+The ``BendingTestAnalytical`` is used to illustrate the use of this analysis node.
 """
 
 # %%
@@ -102,13 +102,13 @@ space_analysis_node.execute(
 print(space_analysis_node.parameter_space)
 
 # %%
-# Create a :class:`~.gemseo.datasets.dataset.Dataset` (from a DOE)
-# ----------------------------------------------------------------
-# The :class:`~.SurrogateAnalysisNode` used a dataset from which the surrogate model is generated.
+# Create a ``Dataset`` (from a DOE)
+# --------------------------------
+# The ``SurrogateAnalysisNode`` used a dataset from which the surrogate model is generated.
 # In this example we build the dataset by
 # creating a DOE. However, the dataset could be manually created,
 # or imported from a HDF5 cache file.
-# To generate a dataset from a DOE we use the :class:`~.DOEAnalysisNode`, along with the :class:`~.SpaceAnalysisNode`.
+# To generate a dataset from a DOE we use the ``DOEAnalysisNode``, along with the ``SpaceAnalysisNode``.
 
 doe_analysis_node = DOEAnalysisNode(working_directory="doe_analysis_node_results")
 dataset = doe_analysis_node.execute(
@@ -139,7 +139,7 @@ surrogate_analysis_node = SurrogateAnalysisNode(
 
 # %%
 # Settings of the analysis node can be checked (other options can be redefined throughout
-# :code:`surrogate_analysis_node.update_options()`):
+# ``surrogate_analysis_node.update_options()``):
 
 pprint.pprint(surrogate_analysis_node.options)
 
@@ -148,17 +148,21 @@ pprint.pprint(surrogate_analysis_node.options)
 #
 # * One wants to use a specific surrogate function (e.g. 2nd order polynomial regression)
 #
-# .. code::
-#
-#    surrogates = surrogate_analysis_node.execute(model=model, doe_results=dataset,
-#                                        algo="PolynomialRegressor", algo_options={"degree": 2, "fit_intercept": True}
-#                                        output_names=["deflection_at_load_point"])
+# ```python
+# surrogates = surrogate_analysis_node.execute(
+#     model=model,
+#     doe_results=dataset,
+#     algo="PolynomialRegressor",
+#     algo_options={"degree": 2, "fit_intercept": True},
+#     output_names=["deflection_at_load_point"],
+# )
+# ```
 
 # %%
 #
 # * One wants to select the best surrogate function over a set of candidates and their
 # parameters (default candidates and other options can be redefined throughout
-# :code:`surrogate_analysis_node.update_options()`). A quality measure (associated with an
+# ``surrogate_analysis_node.update_options()``). A quality measure (associated with an
 # evaluation method) is used. By default, it uses "Mean Squared Error" with
 # "kfolds" evaluation method.
 
@@ -213,8 +217,8 @@ true_output["reaction_forces"]
 # One can define the quality measures to be evaluated, as well as the evaluation methods
 # (alternatively, use default selection). Here, default ones are considered.
 #
-# Qualities are computed at each call to :meth:`~.execute()` method, but can be computed
-# again with other parameters by :meth:`~.compute_quality()` method.
+# Qualities are computed at each call to ``execute()`` method, but can be computed
+# again with other parameters by ``compute_quality()`` method.
 #
 # Then, show the quality measures:
 
@@ -228,5 +232,5 @@ figures = surrogate_analysis_node.result.plot(
 )
 
 # %%
-# The user is invited to visit the |gemseo| documentation for a complete view of the
+# The user is invited to visit the GEMSEO documentation for a complete view of the
 # available functionalities for surrogate generation and exploitation.
