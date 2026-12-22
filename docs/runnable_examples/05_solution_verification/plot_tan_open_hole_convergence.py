@@ -36,9 +36,9 @@ field-derived quantities:
 From the analytic solution, the model computes grid nodes evaluations
 and interpolates a field. Any value at a grid node is therefore exact,
 but coarse meshing degrades any other value querried from the discrete field.
-We look at two of them, plus the model's own native scalar outputs as a baseline.
+We look at two of them.
 
-... note::
+!!! note
 
     This model is here used an illustrative use-case case for solution verification,
     despite having a working principle different from
@@ -111,10 +111,9 @@ def side_by_side(fig_left, fig_right, left_title, right_title, y_title):
 
 
 # %%
-# Generate the convergence data for the four quantities of interest. The model is
-# executed once for each grid resolution, and the four quantities
-# (the two field-derived ones and the two native hole-edge stresses)
-# are collected in a single table.
+# Generate the convergence data for the two quantities of interest. The model is
+# executed once for each grid resolution, and the two quantities are collected in a
+# single table.
 model.execute({"grid_resolution": atleast_1d(grid_resolutions[0])})
 input_data = model.get_input_data()
 length = float(input_data["length"][0])
@@ -126,8 +125,6 @@ probe_y = 0.5 * width + radius + 3.0
 dx_values = []
 probe_stresses = []
 peak_stresses = []
-sigma_xx_r_values = []
-sigma_xx_d0_values = []
 model_results = {}
 for grid_resolution in grid_resolutions:
     output_data = model.execute({"grid_resolution": atleast_1d(grid_resolution)})
@@ -140,16 +137,12 @@ for grid_resolution in grid_resolutions:
     dx_values.append(float(output_data["dx"][0]))
     probe_stresses.append(field.probe("sigma_xx", probe_x, probe_y))
     peak_stresses.append(float(np.nanmax(field.point_data["sigma_xx"])))
-    sigma_xx_r_values.append(float(output_data["sigma_xx_r"][0]))
-    sigma_xx_d0_values.append(float(output_data["sigma_xx_d0"][0]))
     model_results[grid_resolution] = result
 
 convergence_table = DataFrame({
     "dx": dx_values,
     "sigma_xx_probe": probe_stresses,
     "sigma_xx_peak": peak_stresses,
-    "sigma_xx_r": sigma_xx_r_values,
-    "sigma_xx_d0": sigma_xx_d0_values,
 })
 print(convergence_table)
 
@@ -294,66 +287,6 @@ side_by_side(
 # cross-validation band or a non-monotone relative error is the signal to refine
 # the mesh further (or to pick a smoother quantity of interest) before trusting
 # the extrapolation.
-
-# %%
-# Native analytic outputs: a mesh-independent baseline
-# ----------------------------------------------------
-# The model's native scalar outputs ``sigma_xx_r`` and ``sigma_xx_d0`` are the
-# hole-edge stresses evaluated directly on the analytic Tan solution (at the hole
-# radius, and one stress-point distance ``d0`` beyond it). They do not read the
-# discretised field at all, so they are *exactly* mesh-independent. They were
-# collected in the same loop as the field-derived quantities above, so no extra
-# model runs are needed here -- we just verify them from the same dataset.
-# Verifying them is a useful sanity check and a third reference behaviour, next to
-# the smooth and sawtooth field quantities.
-native_verificators = {}
-for native_output in ("sigma_xx_r", "sigma_xx_d0"):
-    verificator_native = DiscretizationSolutionVerification(
-        directory_naming_method=DirectoryNamingMethod.NUMBERED,
-        working_directory=f"DiscretizationSolutionVerification_{native_output}",
-    )
-    verificator_native.execute(
-        simulated_data=convergence_table,
-        element_size_variable_name="dx",
-        abscissa_name="dx",
-        output_name=native_output,
-    )
-    native_verificators[native_output] = verificator_native
-    native_extrapolation = verificator_native.result.extrapolation
-    print(
-        f"{native_output}: converged={native_extrapolation['q_converged']:.4f} "
-        f"(method: {native_extrapolation['q_converged_method']})"
-    )
-
-# %%
-# Because the values are constant, Richardson succeeds trivially and returns the
-# constant as the converged value (no palliative needed). The convergence-fit
-# plots are flat, side by side (``sigma_xx_r`` on the left, ``sigma_xx_d0`` on the
-# right):
-native_figures = {
-    name: verificator.result.plot(show=True)
-    for name, verificator in native_verificators.items()
-}
-side_by_side(
-    native_figures["sigma_xx_r"]["convergence_fit"],
-    native_figures["sigma_xx_d0"]["convergence_fit"],
-    "sigma_xx_r",
-    "sigma_xx_d0",
-    "sigma_xx",
-)
-
-# %%
-# The relative-error plots sit at zero: these outputs carry no discretization
-# error, in contrast with the field-sampled quantities above. This is exactly the
-# behaviour expected of an analytical model output, and a reassuring baseline for
-# the solution-verification workflow.
-side_by_side(
-    native_figures["sigma_xx_r"]["relative_error_versus_element_size"],
-    native_figures["sigma_xx_d0"]["relative_error_versus_element_size"],
-    "sigma_xx_r",
-    "sigma_xx_d0",
-    "relative error",
-)
 
 # %%
 # Comparison of the fields

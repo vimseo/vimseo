@@ -87,3 +87,52 @@ def test_create_figure_classifier_pulled_from_dataset():
     (fig,) = plot.figures
 
     assert isinstance(fig, Figure)
+
+
+def test_hover_shows_numeric_classifier_value():
+    """The hover of a point shows the value of a numeric classifier only."""
+    plot = _make_plot(
+        _make_dataset(),
+        variable_names=["x", "y"],
+        classifier="c",
+        classifier_column=("parameters", "c", 0),
+    )
+
+    (fig,) = plot.figures
+
+    scatters = list(fig.select_traces(selector={"type": "scatter"}))
+    assert scatters
+    for trace in scatters:
+        assert tuple(trace.customdata) == (0, 1, 0)
+        assert trace.hovertemplate == "c: %{customdata:.4g}<extra></extra>"
+
+
+def test_hover_shows_categorical_classifier_value():
+    """The hover of a point shows the category of a categorical classifier only."""
+    dataset = Dataset.from_dataframe(
+        DataFrame({"x": [0.0, 1.0, 2.0], "y": [1.0, 2.0, 3.0], "c": ["a", "b", "a"]})
+    )
+    plot = _make_plot(
+        dataset,
+        variable_names=["x", "y"],
+        classifier="c",
+        classifier_column=("parameters", "c", 0),
+    )
+
+    (fig,) = plot.figures
+
+    scatters = list(fig.select_traces(selector={"type": "scatter"}))
+    assert {trace.hovertemplate for trace in scatters} == {
+        "c: a<extra></extra>",
+        "c: b<extra></extra>",
+    }
+
+
+def test_hover_unchanged_without_classifier():
+    """Without classifier, the default hover showing the coordinates is kept."""
+    plot = _make_plot(_make_dataset(), variable_names=["x", "y"])
+
+    (fig,) = plot.figures
+
+    for trace in fig.select_traces(selector={"type": "scatter"}):
+        assert trace.hovertemplate is None

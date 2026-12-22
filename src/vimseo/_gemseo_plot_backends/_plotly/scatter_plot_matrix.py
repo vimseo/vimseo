@@ -58,7 +58,7 @@ class ScatterMatrix(PlotlyPlot):
                     variable_names=[self._specific_settings.classifier]
                 ).to_numpy()[:, 0]
 
-        return ff.create_scatterplotmatrix(
+        figure = ff.create_scatterplotmatrix(
             dataframe,
             diag="histogram",
             index=index,
@@ -66,3 +66,15 @@ class ScatterMatrix(PlotlyPlot):
             width=800,
             title=self._common_settings.title,
         )
+        if index is not None:
+            # The hover shows the value of the classifier, e.g. an error metric,
+            # instead of the coordinates of the point and the index of its trace.
+            for trace in figure.select_traces(selector={"type": "scatter"}):
+                if trace.name is None:
+                    # A numeric classifier colors each point by its value.
+                    trace.customdata = trace.marker.color
+                    trace.hovertemplate = f"{index}: %{{customdata:.4g}}<extra></extra>"
+                else:
+                    # A categorical classifier has a trace per category.
+                    trace.hovertemplate = f"{index}: {trace.name}<extra></extra>"
+        return figure

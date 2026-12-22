@@ -279,6 +279,7 @@ for name, distribution_name in DISTRIBUTION_NAMES.items():
         cov=new_covs[name],
     )
 calibrated_parameter_space = space_analysis_node.parameter_space
+print(calibrated_parameter_space)
 
 calibrated_material_with_cov = deepcopy(calibrated_material)
 calibrated_material_with_cov.update_from_parameter_space(calibrated_parameter_space)
