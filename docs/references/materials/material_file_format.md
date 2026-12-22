@@ -97,11 +97,20 @@ plasticity, ...), and each material relation holds material properties:
 The `distribution` makes the property stochastic. Its `name` is one of:
 
 - `Normal`, with the mean `mu` and the standard deviation `sigma`,
-- `Uniform`, with the bounds `lower` and `upper`.
+- `Uniform`, with the bounds `lower` and `upper`,
+- `Triangular`, with the bounds `lower` and `upper` and the `mode`,
+- `Weibull`, with the `location`, the `scale` and the `shape`, defined above the
+  `location`, or below it if `use_weibull_min` is `false`,
+- `Exponential`, with the location `loc` and the `rate`.
 
 The distribution is truncated to the bounds of the property, so that its samples are
-valid values of the property. The bounds of the property beyond those of a `Uniform`
-distribution have no effect on it.
+valid values of the property. The bounds of the property beyond the support of the
+distribution, e.g. the bounds of a `Uniform` one, have no effect on it.
+
+When the value of a property is updated by `Material.update_from_dict`, e.g. from a
+calibration, its distribution is scaled such that its mean, before the truncation, is the
+new value: its shape and its coefficient of variation are kept. The bounds of the
+property are not modified, and a `Uniform` distribution is left unchanged.
 
 ## Rules
 

@@ -18,7 +18,7 @@
 Usage of Bayesian inference
 ==============================
 
-The :class:`~.BayesAnalysisNode` provides methods to perform the calibration
+The ``BayesAnalysisNode`` provides methods to perform the calibration
 under uncertainties of a model.
 """
 

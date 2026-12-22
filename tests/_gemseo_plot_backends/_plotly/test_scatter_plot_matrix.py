@@ -87,3 +87,115 @@ def test_create_figure_classifier_pulled_from_dataset():
     (fig,) = plot.figures
 
     assert isinstance(fig, Figure)
+
+
+def _make_three_variables_dataset(classifier) -> Dataset:
+    return Dataset.from_dataframe(
+        DataFrame({
+            "x": [0.0, 1.0, 2.0],
+            "y": [1.0, 2.0, 3.0],
+            "z": [3.0, 1.0, 2.0],
+            "c": classifier,
+        })
+    )
+
+
+def test_hover_shows_numeric_classifier_value():
+    """The points are colored by a numeric classifier, whose value only is hovered."""
+    plot = _make_plot(
+        _make_three_variables_dataset([0, 1, 0]),
+        variable_names=["x", "y", "z"],
+        classifier="c",
+        classifier_column=("parameters", "c", 0),
+    )
+
+    (fig,) = plot.figures
+
+    (trace,) = fig.data
+    assert trace.type == "splom"
+    assert tuple(trace.customdata) == (0, 1, 0)
+    assert tuple(trace.marker.color) == (0, 1, 0)
+    assert trace.hovertemplate == "c: %{customdata:.4g}<extra></extra>"
+    assert [dimension.label for dimension in trace.dimensions] == ["x", "y", "z"]
+
+
+def test_hover_shows_categorical_classifier_value():
+    """A categorical classifier has a trace per category, whose name is hovered."""
+    plot = _make_plot(
+        _make_three_variables_dataset(["a", "b", "a"]),
+        variable_names=["x", "y", "z"],
+        classifier="c",
+        classifier_column=("parameters", "c", 0),
+    )
+
+    (fig,) = plot.figures
+
+    assert [(trace.name, trace.hovertemplate) for trace in fig.data] == [
+        ("a", "c: a<extra></extra>"),
+        ("b", "c: b<extra></extra>"),
+    ]
+    assert tuple(fig.data[0].dimensions[0]["values"]) == (0.0, 2.0)
+
+
+def test_hover_unchanged_without_classifier():
+    """Without classifier, the default hover showing the coordinates is kept."""
+    plot = _make_plot(
+        _make_three_variables_dataset([0, 1, 0]), variable_names=["x", "y"]
+    )
+
+    (fig,) = plot.figures
+
+    (trace,) = fig.data
+    assert trace.hovertemplate is None
+
+
+def test_constant_variables_are_not_plotted():
+    """A variable taking a single value is not plotted."""
+    dataset = Dataset.from_dataframe(
+        DataFrame({
+            "x": [0.0, 1.0, 2.0],
+            "y": [1.0, 2.0, 3.0],
+            "z": [3.0, 1.0, 2.0],
+            "constant": [5.0, 5.0, 5.0],
+        })
+    )
+    plot = _make_plot(dataset)
+
+    (fig,) = plot.figures
+
+    assert [dimension.label for dimension in fig.data[0].dimensions] == ["x", "y", "z"]
+
+
+def test_lower_half_only():
+    """Only the lower half of the matrix is drawn, without its diagonal."""
+    plot = _make_plot(
+        _make_three_variables_dataset([0, 1, 0]), variable_names=["x", "y", "z"]
+    )
+
+    (fig,) = plot.figures
+
+    assert fig.data[0].showupperhalf is False
+    assert fig.data[0].diagonal.visible is False
+
+
+def test_two_variables_give_a_scatter_plot():
+    """Two variables are plotted as a single scatter plot, colored by the classifier.
+
+    Plotly fails to draw the lower half of a scatter matrix of two variables.
+    """
+    plot = _make_plot(
+        _make_dataset(),
+        variable_names=["x", "y"],
+        classifier="c",
+        classifier_column=("parameters", "c", 0),
+    )
+
+    (fig,) = plot.figures
+
+    (trace,) = fig.data
+    assert trace.type == "scatter"
+    assert tuple(trace.x) == (0.0, 1.0, 2.0)
+    assert tuple(trace.y) == (1.0, 2.0, 3.0)
+    assert trace.hovertemplate == "c: %{customdata:.4g}<extra></extra>"
+    assert (fig.layout.xaxis.title.text, fig.layout.yaxis.title.text) == ("x", "y")
+    fig.to_image(format="png")

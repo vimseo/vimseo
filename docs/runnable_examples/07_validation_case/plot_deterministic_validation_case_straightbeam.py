@@ -90,21 +90,20 @@ validation_analysis_node.save_results()
 #
 # The validation result contains:
 #
-#   - a dictionary mapping the error metric names,
-#     output names and the statistical metric values (by default, the mean is used).
-#   - a dataset containing the element-wise error metrics, together with the
-#   - the simulated data, reference data and the input samples.
+# - a dictionary mapping the error metric names and the output names to the
+#   integrated metric values (by default, the mean over the validation points),
+# - a dataset containing the element-wise error metrics, together with the simulated
+#   data, the reference data and the input samples.
+#
+# Printing the result shows both:
 
-print("The validation result: ", validation_analysis_node.result)
-print(validation_analysis_node.result.element_wise_metrics)
-print(validation_analysis_node.result.integrated_metrics)
+print(validation_analysis_node.result)
 
 # %%
 # Validation results can be visualized as:
 figs = validation_analysis_node.result.plot(
     metric_names=["RelativeErrorMetric"],
     output_names=["reaction_forces"],
-    show=True,
 )
 
 # %%

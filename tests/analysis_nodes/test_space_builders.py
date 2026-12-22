@@ -341,6 +341,8 @@ ALL_AVAILABLE_DISTRIBUTIONS = (
     "OTUniformDistribution",
     "OTTriangularDistribution",
     "OTNormalDistribution",
+    "OTWeibullDistribution",
+    "OTExponentialDistribution",
 )
 AVAILABLE_DISTRIBUTIONS_MIN_AND_MAX = (
     "OTUniformDistribution",
@@ -416,6 +418,83 @@ def test_update_from_center_and_cov(
             lower=expected_minimum,
             upper=expected_maximum,
         )
+
+
+@pytest.mark.parametrize(
+    "distribution_name", ["OTWeibullDistribution", "OTExponentialDistribution"]
+)
+@pytest.mark.parametrize("center", [100.0, -100.0, 1e-3])
+@pytest.mark.parametrize("cov", [1e-3, 0.05, 1.0, 2.0])
+def test_mean_and_cov(tmp_wd, distribution_name, center, cov):
+    """Check that the center and the coefficient of variation are the ones of a Weibull
+    or exponential distribution."""
+    space_analysis_node = SpaceAnalysisNode()
+    space_analysis_node.execute(
+        distribution_name=distribution_name,
+        space_builder_name="FromCenterAndCov",
+        center_values={"x": center},
+        cov=cov,
+    )
+    marginal = space_analysis_node.parameter_space.distributions["x"].marginals[0]
+    assert marginal.mean == pytest.approx(center)
+    assert marginal.standard_deviation == pytest.approx(abs(cov * center))
+    if distribution_name == "OTWeibullDistribution":
+        # The variable keeps the sign of its center.
+        support = (0.0, inf) if center > 0 else (-inf, 0.0)
+        assert (marginal.math_lower_bound, marginal.math_upper_bound) == support
+
+
+@pytest.mark.parametrize(
+    "distribution_name", ["OTWeibullDistribution", "OTExponentialDistribution"]
+)
+def test_mean_and_cov_of_vector(tmp_wd, distribution_name):
+    """Check a Weibull or exponential distribution of a vector whose components have
+    different signs."""
+    model = create_model("MockModelPersistent", "LC1")
+    center = array([100.0, -50.0, 2.0])
+    model.default_input_data["x3"] = center
+    space_analysis_node = SpaceAnalysisNode()
+    space_analysis_node.execute(
+        distribution_name=distribution_name,
+        space_builder_name="FromModelCenterAndCov",
+        model=model,
+        variable_names=["x3"],
+        cov=0.05,
+        truncate_to_model_bounds=False,
+    )
+    marginals = space_analysis_node.parameter_space.distributions["x3"].marginals
+    assert [marginal.mean for marginal in marginals] == pytest.approx(center.tolist())
+    assert [marginal.standard_deviation for marginal in marginals] == pytest.approx(
+        abs(0.05 * center).tolist()
+    )
+
+
+@pytest.mark.parametrize(
+    "distribution_name", ["OTWeibullDistribution", "OTExponentialDistribution"]
+)
+@pytest.mark.parametrize("truncate", [True, False])
+def test_mean_and_cov_from_model(tmp_wd, distribution_name, truncate):
+    """Check that a Weibull or exponential distribution is built from a model, and
+    truncated to its bounds."""
+    model = create_model("BendingTestAnalytical", "Cantilever")
+    name = "young_modulus"
+    space_analysis_node = SpaceAnalysisNode()
+    space_analysis_node.execute(
+        inputs=space_analysis_node._INPUTS(model=model),
+        settings=space_analysis_node._SETTINGS(
+            distribution_name=distribution_name,
+            space_builder_name="FromModelCenterAndCov",
+            variable_names=[name],
+            cov=0.05,
+            truncate_to_model_bounds=truncate,
+        ),
+    )
+    marginal = space_analysis_node.parameter_space.distributions[name].marginals[0]
+    if truncate:
+        assert marginal.math_lower_bound >= model.lower_bounds[name]
+        assert marginal.math_upper_bound <= model.upper_bounds[name]
+    else:
+        assert marginal.mean == pytest.approx(model.default_input_data[name].item())
 
 
 @pytest.mark.parametrize(
