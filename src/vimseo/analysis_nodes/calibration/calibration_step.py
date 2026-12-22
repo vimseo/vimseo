@@ -21,9 +21,11 @@ from collections.abc import Mapping
 from copy import deepcopy
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
+from typing import Any
 
 import pandas as pd
 from gemseo.algos.design_space import DesignSpace
+from gemseo.algos.doe.factory import DOELibraryFactory
 from gemseo.algos.opt.base_optimizer_settings import BaseOptimizerSettings
 from gemseo.algos.opt.nlopt.settings.nlopt_cobyla_settings import NLOPT_COBYLA_Settings
 from gemseo.algos.parameter_space import ParameterSpace
@@ -93,6 +95,46 @@ class MetricVariable:
 def add_namespace(name: str, prefix: str) -> str:
     """Return the namespaced name following GEMSEO convention."""
     return f"{prefix}:{name}"
+
+
+def _get_optimizer_settings(
+    optimizer_name: str,
+    optimizer_settings: Mapping[str, Any],
+    design_space: DesignSpace,
+) -> dict[str, Any]:
+    """Return the settings passed to the optimizer.
+
+    When ``MultiStart`` starts from points given with ``CustomDOE``,
+    its number of sub-optimizations ``n_start`` is the number of these points.
+    Otherwise, ``MultiStart`` would split its budget over ``n_start`` starts
+    whatever the number of points, and silently lose budget or drop points.
+
+    Args:
+        optimizer_name: The name of the optimizer.
+        optimizer_settings: The settings of the optimizer.
+        design_space: The design space of the calibration.
+
+    Returns:
+        The settings of the optimizer.
+    """
+    settings = dict(optimizer_settings)
+    if optimizer_name != "MultiStart" or settings.get("doe_algo_name") != "CustomDOE":
+        return settings
+
+    n_points = len(
+        DOELibraryFactory()
+        .create("CustomDOE")
+        .compute_doe(design_space, **settings.get("doe_algo_settings", {}))
+    )
+    if settings.get("n_start") != n_points:
+        LOGGER.info(
+            "MultiStart with CustomDOE: n_start is set to %s, "
+            "the number of starting points given, instead of %s.",
+            n_points,
+            settings.get("n_start"),
+        )
+        settings["n_start"] = n_points
+    return settings
 
 
 class CalibrationStepInputs(BaseInputs):
@@ -410,7 +452,9 @@ class CalibrationStep(BaseCompositeAnalysisNode):
         calibration.execute(
             algo_name=options["optimizer_name"],
             reference_data=reference_data_dict,
-            **options["optimizer_settings"],
+            **_get_optimizer_settings(
+                options["optimizer_name"], options["optimizer_settings"], design_space
+            ),
         )
 
         LOGGER.info(f"Parameters before calibration: {calibration.prior_parameters}")
