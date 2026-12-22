@@ -352,7 +352,6 @@ for color, (label, material_) in zip(colors, materials.items(), strict=True):
             col=index % 3 + 1,
         )
 figure.update_layout(title="Distributions of the material properties", height=700)
-figure.show()
 figure
 
 # %%
