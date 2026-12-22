@@ -26,7 +26,6 @@ import logging
 
 from gemseo.datasets.io_dataset import IODataset
 from numpy import array
-from pandas import option_context
 
 from vimseo import EXAMPLE_RUNS_DIR
 from vimseo.analysis_nodes.io.reader_file_dataframe import ReaderFileDataFrame
@@ -117,10 +116,9 @@ validation.execute(
 )
 
 # %%
-# The element-wise error metrics can be obtained, together with the input variables.
-# The table is displayed in blocks of columns, instead of being truncated:
-with option_context("display.max_columns", None, "display.width", 88):
-    print(validation.result.element_wise_metrics)
+# The result shows the integrated metrics and the element-wise error metrics,
+# together with the input variables:
+print(validation.result)
 
 # Standard validation plots can be shown. For vector inputs, each of its
 # components are considered as scalar inputs. So for the input space

@@ -28,6 +28,7 @@ from gemseo.datasets.io_dataset import IODataset
 from numpy import mean
 from numpy import ndarray
 from pandas import DataFrame
+from pandas import option_context
 from pydantic import Field
 
 from vimseo.analysis_nodes.base_analysis_node import BaseResult
@@ -91,6 +92,35 @@ class ValidationCaseResult(BaseResult):
     corresponding the each validation point (i.e. each sample of the reference data)."""
 
     stochastic_point_results: Sequence[ValidationPointResult] = ()
+
+    def __str__(self) -> str:
+        lines = []
+        title = self.metadata.report.get("title")
+        if title:
+            lines.append(title)
+        model = self.metadata.model
+        if model is not None:
+            lines.append(f"Model: {model.name}, load case {model.load_case.name}")
+        if self.metadata.analysis_node_run_id:
+            lines.append(f"Analysis node run: {self.metadata.analysis_node_run_id}")
+        if self.integrated_metrics:
+            lines.append("Integrated metrics:")
+            for metric_name, values in self.integrated_metrics.items():
+                lines.append(f"   {metric_name}:")
+                lines.extend(
+                    f"      {output_name}: {value:.6g}"
+                    for output_name, value in values.items()
+                )
+        if self.element_wise_metrics is not None:
+            lines.append("Element-wise metrics:")
+            # All the rows and columns are displayed, the columns in blocks fitting
+            # the width, each block with its own headers.
+            with (
+                option_context("display.max_rows", None, "display.max_columns", None),
+                option_context("display.width", 88),
+            ):
+                lines.append(str(self.element_wise_metrics))
+        return "\n".join(lines)
 
     def _get_common_values(self, data_list: Sequence[list]) -> list:
         """Get the common values across all lists in data_list."""

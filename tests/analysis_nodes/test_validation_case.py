@@ -459,3 +459,21 @@ def test_stochastic_case_has_its_own_metadata(tmp_wd):
     case.metadata.settings["metric_names"].append("AbsoluteErrorMetric")
     assert points[0].metadata.settings["metric_names"] == ["RelativeErrorMetric"]
     assert points[0].metadata.analysis_node_run_id == "point_0"
+
+
+def test_str(tmp_wd, deterministic_validation_case):
+    """The string of a validation case result shows its integrated metrics and all its
+    element-wise metrics, without truncation."""
+    result = deterministic_validation_case.result
+    text = str(result)
+    assert text.startswith(result.metadata.report["title"])
+    assert "Model: MockModelPersistent, load case LC1" in text
+    assert f"Analysis node run: {result.metadata.analysis_node_run_id}" in text
+    for metric_name, values in result.integrated_metrics.items():
+        assert f"   {metric_name}:" in text
+        for output_name, value in values.items():
+            assert f"      {output_name}: {value:.6g}" in text
+    groups = result.element_wise_metrics.group_names
+    assert all(group_name in text for group_name in groups)
+    assert "..." not in text
+    assert max(len(line) for line in text.splitlines()) <= 88
