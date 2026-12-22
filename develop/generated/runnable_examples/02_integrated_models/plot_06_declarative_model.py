@@ -136,17 +136,17 @@ print((RUNS_DIR / "DeclaredBeam_input.json").read_text())
 #    thus set in the block ``items`` describing them, beside their
 #    ``"type": "number"``, not at the level of the property itself:
 #
-#    .. code-block:: json
-#
-#        "force": {
-#          "type": "array",
-#          "items": {
-#            "type": "number",
-#            "minimum": 0.0,
-#            "maximum": 5000.0
-#          },
-#          "description": "The tip load [N]."
-#        }
+#    ```json
+#    "force": {
+#      "type": "array",
+#      "items": {
+#        "type": "number",
+#        "minimum": 0.0,
+#        "maximum": 5000.0
+#      },
+#      "description": "The tip load [N]."
+#    }
+#    ```
 #
 #    A ``minimum`` or a ``maximum`` set beside ``"type": "array"`` would not bound the
 #    values and would be ignored by VIMSEO. Here is the completed file:
@@ -222,8 +222,8 @@ figures = model.plot_results(show=True)
 # ------------------------------------
 #
 # The discipline ``BoundedCantileverBeam`` reads its input grammar from a JSON file
-# with bounds. Without ``input_grammar``, the model bounds are those of the
-# discipline:
+# with bounds. Without bounds in the ``input_grammar`` of the wrapper, the model bounds
+# are those of the discipline:
 
 print((MODELS_DIR / "BoundedBeam.yaml").read_text())
 model = create_declared_model(
@@ -254,17 +254,17 @@ print(model.get_output_data()["y"], model.get_output_data()["z"])
 # models are created by their names, as any VIMSEO model, and can be used by any
 # tool. The directories are separated by ``;`` on Windows and ``:`` otherwise:
 #
-# .. code-block:: console
+# ```console
+# export VIMSEO_MODELS_PATH=/path/to/declarative_models
+# ```
 #
-#     export VIMSEO_MODELS_PATH=/path/to/declarative_models
+# ```python
+# from vimseo.api import create_model
 #
-# .. code-block:: python
-#
-#     from vimseo.api import create_model
-#
-#     if __name__ == "__main__":
-#         model = create_model("DeclaredBeam", "Dummy")
-#         model.execute()
+# if __name__ == "__main__":
+#     model = create_model("DeclaredBeam", "Dummy")
+#     model.execute()
+# ```
 #
 # On Windows, the ``if __name__ == "__main__":`` guard is required in a script
 # executing a model: the HDF5 cache of the model starts a process which re-imports the

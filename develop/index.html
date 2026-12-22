@@ -667,6 +667,8 @@
       
         
       
+        
+      
     
     
     
@@ -753,6 +755,34 @@
     
   
     Tested dependency versions
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="user_guide/plugin_installation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Plugin installation
   
 
     
@@ -1902,6 +1932,8 @@
       
         
       
+        
+      
     
     
     
@@ -2025,6 +2057,34 @@
     
   
     Usage of the model calibration based on scalar outputs
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="generated/runnable_examples/08_calibration/plot_04_material_distributions/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Update the distributions of a material from a calibration
   
 
     
@@ -17165,13 +17225,24 @@ not an installed plugin is found by passing this directory, e.g.
 </tr>
 </tbody>
 </table>
-<p><code>pip install vimseo</code> installs the latest release of <strong>VIMSEO</strong>. Its plugins are not
-necessarily released for it.</p>
 <p>The plugins are hosted on a private forge. To get access, ask
 sebastien.bocquet@irt-saintexupery.com or ludovic.barriere@irt-saintexupery.com.</p>
-<p>To benefit from the latest developments, install <strong>VIMSEO</strong> from its branch <code>main</code>
-and the plugins from their branch <code>develop</code>:</p>
-<div class="highlight"><pre><span></span><code>pip install "vimseo @ git+https://github.com/vimseo/vimseo.git@main"
+<p>The plugins are not on PyPI, and some of them depend on other plugins through the
+<code>[tool.uv.sources]</code> table of their <code>pyproject.toml</code>, which pip ignores: <strong>install them
+with <a href="https://docs.astral.sh/uv/">uv</a>, not with pip</strong>. On Linux, the script
+<code>tools/plugin_install/install_vimseo_plugins.sh</code> installs <strong>VIMSEO</strong> and plugins in a
+virtual environment, uv included:</p>
+<div class="highlight"><pre><span></span><code>./tools/plugin_install/install_vimseo_plugins.sh ~/vimseo_work                           # the composite plugins
+PLUGINS="vimseo-abaqus" ./tools/plugin_install/install_vimseo_plugins.sh ~/vimseo_work   # vimseo-abaqus alone
+</code></pre></div>
+<p>See <a href="user_guide/plugin_installation/">Plugin installation</a>
+for the prerequisites, the installation by hand, the Abaqus configuration and a first
+test.</p>
+<p>The script installs the latest release of <strong>VIMSEO</strong> (or <code>VIMSEO_VERSION</code>) with the
+branch <code>develop</code> of the plugins. The plugins are not released together with
+<strong>VIMSEO</strong>: when their branch <code>develop</code> needs a development version of <strong>VIMSEO</strong>,
+install it from its branch <code>main</code> in the environment:</p>
+<div class="highlight"><pre><span></span><code>uv pip install "vimseo @ git+https://github.com/vimseo/vimseo.git@main"
 </code></pre></div>
 <h3 id="offline-installation">Offline installation<a class="headerlink" href="#offline-installation" title="Permanent link">&para;</a></h3>
 <p>To install <strong>VIMSEO</strong> on a machine without internet access, build an installation

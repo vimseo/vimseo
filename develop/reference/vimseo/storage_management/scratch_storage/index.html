@@ -664,6 +664,8 @@
       
         
       
+        
+      
     
     
     
@@ -750,6 +752,34 @@
     
   
     Tested dependency versions
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../user_guide/plugin_installation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Plugin installation
   
 
     
@@ -1899,6 +1929,8 @@
       
         
       
+        
+      
     
     
     
@@ -2022,6 +2054,34 @@
     
   
     Usage of the model calibration based on scalar outputs
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../generated/runnable_examples/08_calibration/plot_04_material_distributions/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Update the distributions of a material from a calibration
   
 
     
@@ -17312,12 +17372,30 @@
 
 
 <a href="#vimseo.storage_management.scratch_storage.DirectoryScratch.create_job_directory" class="headerlink" title="Permanent link">&para;</a></h6>
-<div class="doc-signature highlight"><pre><span></span><code><span class="nf">create_job_directory</span><span class="p">()</span>
+<div class="doc-signature highlight"><pre><span></span><code><span class="nf">create_job_directory</span><span class="p">(</span><span class="n">run_id</span><span class="p">:</span> <span class="n"><span title="str">str</span></span> <span class="o">=</span> <span class="s1">''</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span>
 </code></pre></div>
 
     <div class="doc doc-contents ">
 
-        <p>Create a new job directory.</p>
+        <p>Create the job directory of a simulation.</p>
+
+
+<p><span class="doc-section-title">Parameters:</span></p>
+    <ul>
+        <li class="doc-section-item field-body">
+            <b><code>run_id</code></b>
+              (<code><span title="str">str</span></code>, default:
+                  <code>&#39;&#39;</code>
+)
+          –
+          <div class="doc-md-description">
+            <p>The <code>run_id</code> of the simulation, naming the job directory when
+there is no job name, as in the archive. If both are empty, the
+directory is numbered, which is not safe when several processes
+create their directories at the same time.</p>
+          </div>
+        </li>
+    </ul>
 
 
             <details class="mkdocstrings-source">
@@ -17328,12 +17406,22 @@
 <span class="normal">58</span>
 <span class="normal">59</span>
 <span class="normal">60</span>
-<span class="normal">61</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">create_job_directory</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
-<span class="w">    </span><span class="sd">"""Create a new job directory."""</span>
+<span class="normal">61</span>
+<span class="normal">62</span>
+<span class="normal">63</span>
+<span class="normal">64</span>
+<span class="normal">65</span>
+<span class="normal">66</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">create_job_directory</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">run_id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Create the job directory of a simulation.</span>
+
+<span class="sd">    Args:</span>
+<span class="sd">        run_id: The ``run_id`` of the simulation, naming the job directory when</span>
+<span class="sd">            there is no job name, as in the archive. If both are empty, the</span>
+<span class="sd">            directory is numbered, which is not safe when several processes</span>
+<span class="sd">            create their directories at the same time.</span>
+<span class="sd">    """</span>
     <span class="bp">self</span><span class="o">.</span><span class="n">_job_directory</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_create_job_directory</span><span class="p">(</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">_root_directory</span><span class="p">,</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">_job_name</span><span class="p">,</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">_job_sub_path</span><span class="p">,</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_root_directory</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_job_name</span> <span class="ow">or</span> <span class="n">run_id</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_job_sub_path</span>
     <span class="p">)</span>
 </code></pre></div></td></tr></table></div>
             </details>
@@ -17359,10 +17447,10 @@
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src\vimseo\storage_management\scratch_storage.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">63</span>
-<span class="normal">64</span>
-<span class="normal">65</span>
-<span class="normal">66</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">delete_job_directory</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">68</span>
+<span class="normal">69</span>
+<span class="normal">70</span>
+<span class="normal">71</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">delete_job_directory</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
     <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_job_directory</span> <span class="o">!=</span> <span class="s2">""</span><span class="p">:</span>
         <span class="n">LOGGER</span><span class="o">.</span><span class="n">info</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Removing job directory: </span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">_job_directory</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
         <span class="n">shutil</span><span class="o">.</span><span class="n">rmtree</span><span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_job_directory</span><span class="p">))</span>
@@ -17403,9 +17491,9 @@
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src\vimseo\storage_management\scratch_storage.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">68</span>
-<span class="normal">69</span>
-<span class="normal">70</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">enforce_persistency_policy</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">model_result</span><span class="p">:</span> <span class="nb">dict</span><span class="p">):</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">73</span>
+<span class="normal">74</span>
+<span class="normal">75</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">enforce_persistency_policy</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">model_result</span><span class="p">:</span> <span class="nb">dict</span><span class="p">):</span>
     <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">whether_to_delete</span><span class="p">(</span><span class="n">model_result</span><span class="p">[</span><span class="s2">"outputs"</span><span class="p">][</span><span class="n">MetaDataNames</span><span class="o">.</span><span class="n">error_code</span><span class="p">][</span><span class="mi">0</span><span class="p">]):</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">delete_job_directory</span><span class="p">()</span>
 </code></pre></div></td></tr></table></div>

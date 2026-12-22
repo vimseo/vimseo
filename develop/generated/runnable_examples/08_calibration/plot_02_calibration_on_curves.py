@@ -53,9 +53,9 @@ from vimseo.utilities.generate_validation_reference import (
 activate_logger(level=logging.INFO)
 
 # %%
-# We want to calibrate an analytical model that takes inputs :math:`x, x_1` and
-# returns the curve :math:`(y_{axis}, y)` where :math:`\mathbf{y_{axis}} \in [0,1]` and
-# :math:`\mathbf{y}=x \times \mathbf{y_{axis}} + x_1`.
+# We want to calibrate an analytical model that takes inputs $x, x_1$ and
+# returns the curve $(y_{axis}, y)$ where $\mathbf{y_{axis}} \in [0,1]$ and
+# $\mathbf{y}=x \times \mathbf{y_{axis}} + x_1$.
 # The objective is to find the best $x$ such that the simulated
 # and reference $y$ match.
 
@@ -102,7 +102,7 @@ model = create_model(
 
 # %%
 # Then, a step of calibration is defined.
-# It uses the :class:``SBPISE`` metric, which integrates the squared difference
+# It uses the ``SBPISE`` metric, which integrates the squared difference
 # between the reference and the simulated curves,
 # here scaled by setting the argument ``scaling`` to ``CurveScaling.XYRange``.
 # See [Calibration: metrics and optimizer settings](../../../references/calibration.md)

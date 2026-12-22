@@ -95,7 +95,7 @@ replay.execute(model=model, input_dataset=samples, output_names=["reaction_force
 # --------------------------------
 # It summarizes each analysis node run without loading its result, from the oldest to the
 # newest. The ``key_values`` are the few numbers summarizing a result
-# (:meth:`.BaseResult.get_key_values`):
+# (``BaseResult.get_key_values``):
 analysis_node_archive_manager = open_analysis_node_archive(**archive)
 archived_analysis_node_runs = search_analysis_node_runs(**archive)
 DataFrame([

@@ -664,6 +664,8 @@
       
         
       
+        
+      
     
     
     
@@ -750,6 +752,34 @@
     
   
     Tested dependency versions
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../user_guide/plugin_installation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Plugin installation
   
 
     
@@ -1899,6 +1929,8 @@
       
         
       
+        
+      
     
     
     
@@ -2022,6 +2054,34 @@
     
   
     Usage of the model calibration based on scalar outputs
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../generated/runnable_examples/08_calibration/plot_04_material_distributions/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Update the distributions of a material from a calibration
   
 
     
@@ -17078,6 +17138,14 @@
 class (e.g. <code>OTNormalDistribution_Settings</code>); this generic model lets
 vimseo's UI/JSON space definitions stay distribution-agnostic, as it used to
 be with the private gemseo fork this class was ported from.</p>
+<p>The settings written by this fork, e.g. in the JSON files of parameter spaces
+and materials, are still accepted: their <code>minimum</code> and <code>maximum</code> are the
+<code>lower</code> and <code>upper</code> parameters, and their empty <code>parameters</code> and their
+<code>size</code> equal to 1 are dropped.</p>
+<p>A <code>Weibull</code> distribution is defined on <code>[location, +inf[</code>, or on
+<code>]-inf, location]</code> if <code>use_weibull_min</code> is <code>False</code>. The OpenTURNS names
+<code>WeibullMin</code> and <code>WeibullMax</code> are also accepted, and converted to <code>Weibull</code>
+with the corresponding <code>use_weibull_min</code>.</p>
 
 
 

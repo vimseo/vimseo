@@ -668,6 +668,8 @@
       
         
       
+        
+      
     
     
     
@@ -754,6 +756,34 @@
     
   
     Tested dependency versions
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../user_guide/plugin_installation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Plugin installation
   
 
     
@@ -1910,6 +1940,8 @@
       
         
       
+        
+      
     
     
     
@@ -2033,6 +2065,34 @@
     
   
     Usage of the model calibration based on scalar outputs
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../08_calibration/plot_04_material_distributions/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Update the distributions of a material from a calibration
   
 
     
@@ -2345,10 +2405,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#create-a-classgemseodatasetsdatasetdataset-from-a-doe" class="md-nav__link">
+  <a href="#create-a-dataset-from-a-doe" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Create a :class:~.gemseo.datasets.dataset.Dataset (from a DOE)
+        Create a Dataset (from a DOE)
       
     </span>
   </a>
@@ -16911,10 +16971,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#create-a-classgemseodatasetsdatasetdataset-from-a-doe" class="md-nav__link">
+  <a href="#create-a-dataset-from-a-doe" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Create a :class:~.gemseo.datasets.dataset.Dataset (from a DOE)
+        Create a Dataset (from a DOE)
       
     </span>
   </a>
@@ -16977,11 +17037,11 @@
 to download the full example code</p>
 </div>
 <h1 id="usage-of-the-surrogateanalysisnode-for-semi-analytical-beam-model">Usage of the SurrogateAnalysisNode for semi-analytical beam Model<a class="headerlink" href="#usage-of-the-surrogateanalysisnode-for-semi-analytical-beam-model" title="Permanent link">&para;</a></h1>
-<p>:class:<code>~.SurrogateAnalysisNode</code> provides methods for the generation of surrogate models.
+<p><code>SurrogateAnalysisNode</code> provides methods for the generation of surrogate models.
 It identifies the best surrogate and associated quality measures within a list of
 default surrogate candidates.
 It uses either a default list of candidates or candidates specified by the user.
-The :class:<code>~.BendingTestAnalytical</code> is used to illustrate the use of this analysis node.</p>
+The <code>BendingTestAnalytical</code> is used to illustrate the use of this analysis node.</p>
 <!-- GENERATED FROM PYTHON SOURCE LINES 36-39 -->
 
 <h2 id="import-the-packages">Import the packages<a class="headerlink" href="#import-the-packages" title="Permanent link">&para;</a></h2>
@@ -17061,12 +17121,12 @@ This parameter space has 2 scalar variables with large variations.</p>
 </code></pre></div>
 <!-- GENERATED FROM PYTHON SOURCE LINES 105-112 -->
 
-<h2 id="create-a-classgemseodatasetsdatasetdataset-from-a-doe">Create a :class:<code>~.gemseo.datasets.dataset.Dataset</code> (from a DOE)<a class="headerlink" href="#create-a-classgemseodatasetsdatasetdataset-from-a-doe" title="Permanent link">&para;</a></h2>
-<p>The :class:<code>~.SurrogateAnalysisNode</code> used a dataset from which the surrogate model is generated.
+<h2 id="create-a-dataset-from-a-doe">Create a <code>Dataset</code> (from a DOE)<a class="headerlink" href="#create-a-dataset-from-a-doe" title="Permanent link">&para;</a></h2>
+<p>The <code>SurrogateAnalysisNode</code> used a dataset from which the surrogate model is generated.
 In this example we build the dataset by
 creating a DOE. However, the dataset could be manually created,
 or imported from a HDF5 cache file.
-To generate a dataset from a DOE we use the :class:<code>~.DOEAnalysisNode</code>, along with the :class:<code>~.SpaceAnalysisNode</code>.</p>
+To generate a dataset from a DOE we use the <code>DOEAnalysisNode</code>, along with the <code>SpaceAnalysisNode</code>.</p>
 <!-- GENERATED FROM PYTHON SOURCE LINES 112-123 -->
 
 <div class="highlight"><pre><span></span><code><span class="n">doe_analysis_node</span> <span class="o">=</span> <span class="n">DOEAnalysisNode</span><span class="p">(</span><span class="n">working_directory</span><span class="o">=</span><span class="s2">"doe_analysis_node_results"</span><span class="p">)</span>
@@ -17102,31 +17162,35 @@ To generate a dataset from a DOE we use the :class:<code>~.DOEAnalysisNode</code
 <!-- GENERATED FROM PYTHON SOURCE LINES 141-143 -->
 
 <p>Settings of the analysis node can be checked (other options can be redefined throughout
-:code:<code>surrogate_analysis_node.update_options()</code>):</p>
+<code>surrogate_analysis_node.update_options()</code>):</p>
 <!-- GENERATED FROM PYTHON SOURCE LINES 143-146 -->
 
 <div class="highlight"><pre><span></span><code><span class="n">pprint</span><span class="o">.</span><span class="n">pprint</span><span class="p">(</span><span class="n">surrogate_analysis_node</span><span class="o">.</span><span class="n">options</span><span class="p">)</span>
 </code></pre></div>
-<!-- GENERATED FROM PYTHON SOURCE LINES 147-156 -->
+<!-- GENERATED FROM PYTHON SOURCE LINES 147-160 -->
 
 <p>There are two main ways for using the SurrogateAnalysisNode:</p>
 <ul>
 <li>One wants to use a specific surrogate function (e.g. 2nd order polynomial regression)</li>
 </ul>
-<p>.. code::</p>
-<p>surrogates = surrogate_analysis_node.execute(model=model, doe_results=dataset,
-                                       algo="PolynomialRegressor", algo_options={"degree": 2, "fit_intercept": True}
-                                       output_names=["deflection_at_load_point"])</p>
-<!-- GENERATED FROM PYTHON SOURCE LINES 158-163 -->
+<div class="highlight"><pre><span></span><code><span class="n">surrogates</span> <span class="o">=</span> <span class="n">surrogate_analysis_node</span><span class="o">.</span><span class="n">execute</span><span class="p">(</span>
+    <span class="n">model</span><span class="o">=</span><span class="n">model</span><span class="p">,</span>
+    <span class="n">doe_results</span><span class="o">=</span><span class="n">dataset</span><span class="p">,</span>
+    <span class="n">algo</span><span class="o">=</span><span class="s2">"PolynomialRegressor"</span><span class="p">,</span>
+    <span class="n">algo_options</span><span class="o">=</span><span class="p">{</span><span class="s2">"degree"</span><span class="p">:</span> <span class="mi">2</span><span class="p">,</span> <span class="s2">"fit_intercept"</span><span class="p">:</span> <span class="kc">True</span><span class="p">},</span>
+    <span class="n">output_names</span><span class="o">=</span><span class="p">[</span><span class="s2">"deflection_at_load_point"</span><span class="p">],</span>
+<span class="p">)</span>
+</code></pre></div>
+<!-- GENERATED FROM PYTHON SOURCE LINES 162-167 -->
 
 <ul>
 <li>One wants to select the best surrogate function over a set of candidates and their
 parameters (default candidates and other options can be redefined throughout
-:code:<code>surrogate_analysis_node.update_options()</code>). A quality measure (associated with an
+<code>surrogate_analysis_node.update_options()</code>). A quality measure (associated with an
 evaluation method) is used. By default, it uses "Mean Squared Error" with
 "kfolds" evaluation method.</li>
 </ul>
-<!-- GENERATED FROM PYTHON SOURCE LINES 164-175 -->
+<!-- GENERATED FROM PYTHON SOURCE LINES 168-179 -->
 
 <div class="highlight"><pre><span></span><code><span class="n">surrogate_results</span> <span class="o">=</span> <span class="n">surrogate_analysis_node</span><span class="o">.</span><span class="n">execute</span><span class="p">(</span>
     <span class="n">model</span><span class="o">=</span><span class="n">model</span><span class="p">,</span>
@@ -17138,7 +17202,7 @@ evaluation method) is used. By default, it uses "Mean Squared Error" with
 <span class="n">surrogate</span> <span class="o">=</span> <span class="n">surrogate_results</span><span class="o">.</span><span class="n">model</span>
 <span class="nb">print</span><span class="p">(</span><span class="n">surrogate_analysis_node</span><span class="o">.</span><span class="n">selected_algo</span><span class="p">)</span>
 </code></pre></div>
-<!-- GENERATED FROM PYTHON SOURCE LINES 176-189 -->
+<!-- GENERATED FROM PYTHON SOURCE LINES 180-193 -->
 
 <div class="admonition note">
 <p class="admonition-title">Note</p>
@@ -17151,10 +17215,10 @@ documentation for available algorithms).</p>
 <span class="n">surrogate_analysis_node</span><span class="o">.</span><span class="n">set_candidates</span><span class="p">(</span><span class="n">custom_candidates</span><span class="p">)</span>
 </code></pre></div>
 </div>
-<!-- GENERATED FROM PYTHON SOURCE LINES 191-192 -->
+<!-- GENERATED FROM PYTHON SOURCE LINES 195-196 -->
 
 <p>The surrogate model can then be used in place of the model (outputs restricted to "deflection_at_load_point"):</p>
-<!-- GENERATED FROM PYTHON SOURCE LINES 192-203 -->
+<!-- GENERATED FROM PYTHON SOURCE LINES 196-207 -->
 
 <div class="highlight"><pre><span></span><code><span class="n">input_data</span> <span class="o">=</span> <span class="p">{</span>
     <span class="c1"># "young_modulus": array([150000.0]),</span>
@@ -17166,39 +17230,39 @@ documentation for available algorithms).</p>
 <span class="n">output</span> <span class="o">=</span> <span class="n">surrogate</span><span class="o">.</span><span class="n">execute</span><span class="p">(</span><span class="n">input_data</span><span class="p">)</span>
 <span class="n">output</span><span class="p">[</span><span class="s2">"reaction_forces"</span><span class="p">]</span>
 </code></pre></div>
-<!-- GENERATED FROM PYTHON SOURCE LINES 204-205 -->
+<!-- GENERATED FROM PYTHON SOURCE LINES 208-209 -->
 
 <p>which can be compared to prediction of the original model:</p>
-<!-- GENERATED FROM PYTHON SOURCE LINES 205-209 -->
+<!-- GENERATED FROM PYTHON SOURCE LINES 209-213 -->
 
 <div class="highlight"><pre><span></span><code><span class="n">true_output</span> <span class="o">=</span> <span class="n">model</span><span class="o">.</span><span class="n">execute</span><span class="p">(</span><span class="n">input_data</span><span class="p">)</span>
 <span class="n">true_output</span><span class="p">[</span><span class="s2">"reaction_forces"</span><span class="p">]</span>
 </code></pre></div>
-<!-- GENERATED FROM PYTHON SOURCE LINES 210-220 -->
+<!-- GENERATED FROM PYTHON SOURCE LINES 214-224 -->
 
 <h2 id="analysing-the-quality-of-surrogates">Analysing the quality of surrogates<a class="headerlink" href="#analysing-the-quality-of-surrogates" title="Permanent link">&para;</a></h2>
 <p>SurrogateAnalysisNode comes with functions to analyse several quality measures that could be complementary.
 One can define the quality measures to be evaluated, as well as the evaluation methods
 (alternatively, use default selection). Here, default ones are considered.</p>
-<p>Qualities are computed at each call to :meth:<code>~.execute()</code> method, but can be computed
-again with other parameters by :meth:<code>~.compute_quality()</code> method.</p>
+<p>Qualities are computed at each call to <code>execute()</code> method, but can be computed
+again with other parameters by <code>compute_quality()</code> method.</p>
 <p>Then, show the quality measures:</p>
-<!-- GENERATED FROM PYTHON SOURCE LINES 220-223 -->
+<!-- GENERATED FROM PYTHON SOURCE LINES 224-227 -->
 
 <div class="highlight"><pre><span></span><code><span class="nb">print</span><span class="p">(</span><span class="n">surrogate_analysis_node</span><span class="o">.</span><span class="n">result</span><span class="p">)</span>
 </code></pre></div>
-<!-- GENERATED FROM PYTHON SOURCE LINES 224-225 -->
+<!-- GENERATED FROM PYTHON SOURCE LINES 228-229 -->
 
 <p>Predictions versus observations can be plotted:</p>
-<!-- GENERATED FROM PYTHON SOURCE LINES 225-230 -->
+<!-- GENERATED FROM PYTHON SOURCE LINES 229-234 -->
 
 <div class="highlight"><pre><span></span><code><span class="n">figures</span> <span class="o">=</span> <span class="n">surrogate_analysis_node</span><span class="o">.</span><span class="n">result</span><span class="o">.</span><span class="n">plot</span><span class="p">(</span>
     <span class="n">output_names</span><span class="o">=</span><span class="p">[</span><span class="s2">"reaction_forces"</span><span class="p">],</span> <span class="n">show</span><span class="o">=</span><span class="kc">True</span>
 <span class="p">)</span>
 </code></pre></div>
-<!-- GENERATED FROM PYTHON SOURCE LINES 231-233 -->
+<!-- GENERATED FROM PYTHON SOURCE LINES 235-237 -->
 
-<p>The user is invited to visit the |gemseo| documentation for a complete view of the
+<p>The user is invited to visit the GEMSEO documentation for a complete view of the
 available functionalities for surrogate generation and exploitation.</p>
 <p><strong>Total running time of the script:</strong> ( 0 minutes  0.000 seconds)</p>
 <div id="download_links"></div>

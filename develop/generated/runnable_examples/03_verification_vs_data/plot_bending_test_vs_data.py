@@ -116,7 +116,6 @@ verificator.save_results()
 figures = verificator.result.plot(
     metric_names=["RelativeErrorMetric"],
     output_names=["reaction_forces"],
-    show=True,
 )
 
 # %%

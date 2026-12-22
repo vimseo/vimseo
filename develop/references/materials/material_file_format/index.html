@@ -658,6 +658,8 @@
       
         
       
+        
+      
     
     
     
@@ -744,6 +746,34 @@
     
   
     Tested dependency versions
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../user_guide/plugin_installation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Plugin installation
   
 
     
@@ -1893,6 +1923,8 @@
       
         
       
+        
+      
     
     
     
@@ -2016,6 +2048,34 @@
     
   
     Usage of the model calibration based on scalar outputs
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../generated/runnable_examples/08_calibration/plot_04_material_distributions/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Update the distributions of a material from a calibration
   
 
     
@@ -17029,11 +17089,19 @@ plasticity, ...), and each material relation holds material properties:</p>
 <p>The <code>distribution</code> makes the property stochastic. Its <code>name</code> is one of:</p>
 <ul>
 <li><code>Normal</code>, with the mean <code>mu</code> and the standard deviation <code>sigma</code>,</li>
-<li><code>Uniform</code>, with the bounds <code>lower</code> and <code>upper</code>, equal to the bounds of the property.</li>
+<li><code>Uniform</code>, with the bounds <code>lower</code> and <code>upper</code>,</li>
+<li><code>Triangular</code>, with the bounds <code>lower</code> and <code>upper</code> and the <code>mode</code>,</li>
+<li><code>Weibull</code>, with the <code>location</code>, the <code>scale</code> and the <code>shape</code>, defined above the
+  <code>location</code>, or below it if <code>use_weibull_min</code> is <code>false</code>,</li>
+<li><code>Exponential</code>, with the location <code>loc</code> and the <code>rate</code>.</li>
 </ul>
 <p>The distribution is truncated to the bounds of the property, so that its samples are
-valid values of the property. Truncating a <code>Uniform</code> distribution to bounds wider than
-its own ones is an error.</p>
+valid values of the property. The bounds of the property beyond the support of the
+distribution, e.g. the bounds of a <code>Uniform</code> one, have no effect on it.</p>
+<p>When the value of a property is updated by <code>Material.update_from_dict</code>, e.g. from a
+calibration, its distribution is scaled such that its mean, before the truncation, is the
+new value: its shape and its coefficient of variation are kept. The bounds of the
+property are not modified, and a <code>Uniform</code> distribution is left unchanged.</p>
 <h2 id="rules">Rules<a class="headerlink" href="#rules" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong>The properties are named after the inputs of the model.</strong> The value of a property

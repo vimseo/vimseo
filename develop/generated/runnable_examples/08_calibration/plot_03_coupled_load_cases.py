@@ -191,7 +191,7 @@ step.save_results()
 # %%
 # For scalar metrics, a bar plot shows the agreement between
 # the simulated and reference outputs. for the Cantilever load case:
-figures = step.result.plot(show=True)
+figures = step.result.plot()
 figures[f"Cantilever_simulated_versus_reference_{output_name}_bars"]
 
 # %%
