@@ -104,7 +104,6 @@ print(validation_analysis_node.result.integrated_metrics)
 figs = validation_analysis_node.result.plot(
     metric_names=["RelativeErrorMetric"],
     output_names=["reaction_forces"],
-    show=True,
 )
 
 # %%

@@ -222,8 +222,8 @@ figures = model.plot_results(show=True)
 # ------------------------------------
 #
 # The discipline ``BoundedCantileverBeam`` reads its input grammar from a JSON file
-# with bounds. Without ``input_grammar``, the model bounds are those of the
-# discipline:
+# with bounds. Without bounds in the ``input_grammar`` of the wrapper, the model bounds
+# are those of the discipline:
 
 print((MODELS_DIR / "BoundedBeam.yaml").read_text())
 model = create_declared_model(

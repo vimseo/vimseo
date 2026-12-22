@@ -179,13 +179,12 @@ scatter_plot = Scatter(
     x="length",
     y="width",
 )
-fig = scatter_plot.execute(
+scatter_plot.execute(
     show=True,
     save=False,
     directory_path=space_analysis_node.working_directory,
     file_format="html",
 )
-fig
 
 # %%
 # Dedicated plots from VIMSEO analysis nodes can also be used.
