@@ -23,6 +23,7 @@ from gemseo.algos.parameter_space import ParameterSpace
 from gemseo.datasets.dataset import Dataset
 from gemseo.uncertainty import create_sensitivity_analysis
 from gemseo.utils.directory_creator import DirectoryNamingMethod
+from numpy import where
 from pydantic import Field
 from pydantic import NonNegativeInt
 from pydantic import TypeAdapter
@@ -57,6 +58,7 @@ if TYPE_CHECKING:
     from gemseo.uncertainty.sensitivity.base_sensitivity_analysis import (
         BaseSensitivityAnalysis,
     )
+    from gemseo.uncertainty.sensitivity.morris_analysis import MorrisAnalysis
 
     from vimseo.analysis_nodes.sensitivity.sensitivity_settings import (
         BaseSensitivityAnalysisSettings,
@@ -124,6 +126,27 @@ def _check_plain_lhs(doe_result: DOEResult, algo_settings: Mapping[str, Any]) ->
                 f"is {value!r}."
             )
             raise ValueError(msg)
+
+
+def _reset_null_mu_star(indices: MorrisAnalysis.SensitivityIndices) -> None:
+    """Set to 0 the ``mu_star`` of the inputs without effect on an output.
+
+    GEMSEO 6.3 returns 1 instead of 0, so that such an input can be ranked first.
+    The indices are modified in place, since the analysis uses them for its figures.
+
+    Args:
+        indices: The indices of the Morris analysis.
+    """
+    for output_name, components in indices.mu_star.items():
+        for component, mu_star in enumerate(components):
+            if mu_star is None:  # The output is constant.
+                continue
+
+            maximum = indices.max[output_name][component]
+            for input_name in mu_star:
+                mu_star[input_name] = where(
+                    maximum[input_name] > 0.0, mu_star[input_name], 0.0
+                )
 
 
 class SensitivityAnalysisNodeSettings_(BaseSettings):
@@ -268,6 +291,8 @@ class SensitivityAnalysisNode(BaseCompositeAnalysisNode):
         self.result.indices = analysis.compute_indices(
             **sensitivity_settings.get_indices_settings()
         )
+        if isinstance(sensitivity_settings, MorrisAnalysisSettings):
+            _reset_null_mu_star(self.result.indices)
         n_components = analysis.dataset.variable_names_to_n_components
         self.result.variable_dimensions = {
             name: n_components[name] for name in [*analysis.input_names, *output_names]

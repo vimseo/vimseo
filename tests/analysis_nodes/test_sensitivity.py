@@ -103,6 +103,23 @@ def test_morris(tmp_wd, sensitivity_analysis_node):
     assert not doe_result.dataset.misc
 
 
+@pytest.mark.parametrize("normalize", [False, True])
+def test_morris_input_without_effect(tmp_wd, parameter_space, normalize):
+    """Check that the mu_star of an input without effect is 0 and ranked last.
+
+    y1 = 2 * x1 + 5 does not depend on x1_maximum_only.
+    """
+    result = _execute(
+        parameter_space, MorrisAnalysisSettings(normalize=normalize)
+    ).result
+    mu_star = result.indices.mu_star["y1"][0]
+    assert mu_star["x1"] > 0.0
+    assert not mu_star["x1_maximum_only"].any()
+    assert mu_star["x1_maximum_only"].shape == mu_star["x1"].shape
+    # The figures are drawn by the analysis.
+    assert result.analysis.sort_input_variables("y1") == ["x1", "x1_maximum_only"]
+
+
 def test_morris_sampling_settings(tmp_wd, parameter_space):
     """Check that the sampling settings of the Morris analysis drive its DOE.
 
