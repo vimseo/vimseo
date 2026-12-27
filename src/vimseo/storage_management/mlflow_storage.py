@@ -41,9 +41,11 @@ from numpy import atleast_1d
 from numpy import ndarray
 
 from vimseo.config.global_configuration import _configuration as config
+from vimseo.core.model_metadata import DerivedMetaDataNames
 from vimseo.core.model_metadata import MetaDataNames
 from vimseo.storage_management import run_kind
 from vimseo.storage_management.archive_settings import DEFAULT_ARCHIVE_ROOT
+from vimseo.storage_management.base_archive_storage import is_derived
 from vimseo.storage_management.certificates import MLFLOW_CERTIFICATES_DIR
 from vimseo.storage_management.directory_storage import BaseArchiveManager
 from vimseo.utilities.json_grammar_utils import EnhancedJSONEncoder
@@ -59,6 +61,9 @@ if TYPE_CHECKING:
 LOGGER = logging.getLogger(__name__)
 
 INPUT_PREFIX = "inputs."
+
+_METADATA_TAGS = (*MetaDataNames, *DerivedMetaDataNames)
+"""The tags of a run which are metadata of its simulation."""
 
 MlflowArchiveResultType = Mapping[str, Mapping[str, ndarray | Number | str]]
 
@@ -184,6 +189,9 @@ class MlflowArchive(BaseArchiveManager):
     def _search_finished_run_ids(self) -> list[str]:
         """Return the ids of the finished runs of the model in the current study.
 
+        The simulations derived from another one are skipped: their outputs are not
+        the ones of the model.
+
         The experiment of the study is not created when it does not exist.
         """
         experiment = self._mlflow_client.get_experiment_by_name(self._study_name)
@@ -206,7 +214,9 @@ class MlflowArchive(BaseArchiveManager):
                 max_results=1000,
                 page_token=page_token,
             )
-            run_ids.extend(run.info.run_id for run in runs)
+            run_ids.extend(
+                run.info.run_id for run in runs if not is_derived(run.data.tags)
+            )
             page_token = runs.token
             if not page_token:
                 return run_ids
@@ -216,7 +226,8 @@ class MlflowArchive(BaseArchiveManager):
 
         Args:
             run_ids: The IDs of the runs.
-                If ``None``, use all the finished runs of the current study.
+                If ``None``, use all the finished runs of the current study, except
+                the simulations derived from another one.
                 If empty, no result is returned.
 
         Returns:
@@ -459,8 +470,7 @@ class MlflowArchive(BaseArchiveManager):
         outputs.update({
             name: atleast_1d(value)
             for name, value in tags.items()
-            if name in [name.value for name in MetaDataNames]
-            and name != MetaDataNames.persistent_result_files
+            if name in _METADATA_TAGS and name != MetaDataNames.persistent_result_files
         })
         outputs.update({
             MetaDataNames.persistent_result_files: atleast_1d(
@@ -544,11 +554,7 @@ class MlflowArchive(BaseArchiveManager):
             )
             for run in runs:
                 tags = run.data.tags
-                metadata = {
-                    name: tags[name]
-                    for name in [name.value for name in MetaDataNames]
-                    if name in tags
-                }
+                metadata = {name: tags[name] for name in _METADATA_TAGS if name in tags}
                 for name in (MetaDataNames.error_code, MetaDataNames.n_cpus):
                     if name in metadata:
                         metadata[name] = int(metadata[name])

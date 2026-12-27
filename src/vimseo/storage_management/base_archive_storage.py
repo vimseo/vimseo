@@ -24,6 +24,7 @@ from gemseo.core.discipline.discipline_data import DisciplineData
 from numpy import ndarray
 
 from vimseo.core.model_metadata import DEFAULT_METADATA
+from vimseo.core.model_metadata import DerivedMetaDataNames
 from vimseo.core.model_metadata import MetaDataNames
 from vimseo.storage_management.base_storage_manager import BaseStorageManager
 from vimseo.utilities.model_data import decapsulate_length_one_array
@@ -89,6 +90,15 @@ def _is_scalar(value: object) -> bool:
     return isinstance(value, (Number, str)) and not isinstance(value, bool)
 
 
+def is_derived(metadata: Mapping[str, object]) -> bool:
+    """Return whether a simulation holds the derivatives of another one.
+
+    Args:
+        metadata: The metadata of the simulation.
+    """
+    return int(metadata.get(DerivedMetaDataNames.derivative_order, 0)) > 0
+
+
 def create_simulation_summary(
     archive_result: ArchiveResultType, study_name: str, uri: str
 ) -> dict[str, object]:
@@ -102,7 +112,9 @@ def create_simulation_summary(
 
     Returns:
         The summary: ``run_id``, ``study_name``, ``model_name``, ``load_case``,
-        ``status``, ``datetime``, ``analysis_node_run_id``, ``uri``, the metadata of
+        ``status``, ``datetime``, ``analysis_node_run_id``, ``derivative_order``
+        (0 unless the simulation holds the derivatives of another one),
+        ``parent_run_id`` and ``derivative_wrt`` (empty for the order 0), ``uri``, the metadata of
         :data:`SUMMARY_METADATA_NAMES`, and the scalar inputs and outputs as
         ``inputs.{name}`` and ``outputs.{name}``.
     """
@@ -117,6 +129,9 @@ def create_simulation_summary(
         "analysis_node_run_id": str(
             metadata.get(MetaDataNames.analysis_node_run_id, "")
         ),
+        "derivative_order": int(metadata.get(DerivedMetaDataNames.derivative_order, 0)),
+        "parent_run_id": str(metadata.get(DerivedMetaDataNames.parent_run_id, "")),
+        "derivative_wrt": str(metadata.get(DerivedMetaDataNames.derivative_wrt, "")),
         "uri": uri,
     }
     summary.update({
@@ -216,7 +231,9 @@ class BaseArchiveManager(BaseStorageManager):
     def _prepare_archive_result(self, data: ModelDataType) -> ArchiveResultType:
         output_data = data["outputs"].copy()  # avoid mutable issues
         meta_data = {
-            k: output_data[k] for k in output_data if k in DEFAULT_METADATA
+            k: output_data[k]
+            for k in output_data
+            if k in DEFAULT_METADATA or k in list(DerivedMetaDataNames)
         }  # extract meta_data from output_data
         for k in meta_data:  # remove metadata from outputs
             output_data.pop(k)
@@ -244,6 +261,34 @@ class BaseArchiveManager(BaseStorageManager):
     @abstractmethod
     def publish(self, archive_result: ArchiveResultType) -> None:
         """Publish a result."""
+
+    def publish_derived(self, model_result: ModelDataType) -> None:
+        """Publish a simulation derived from another one, in its own job directory.
+
+        The persistency policy is not applied. The current job, e.g. the last
+        simulation executed by the model, stays the current one.
+
+        Args:
+            model_result: The inputs and the outputs of the derived simulation, the
+                outputs including the metadata.
+        """
+        archive_result = self._prepare_archive_result(model_result)
+        metadata = archive_result["metadata"]
+        current_job = (self._job_name, self._job_directory, self._current_run_id)
+        # The job name is the one of the parent: its directory must not be overwritten.
+        self._job_name = ""
+        try:
+            self.create_job_directory(
+                str(metadata[MetaDataNames.run_id]), archive_result["inputs"], metadata
+            )
+            metadata[MetaDataNames.directory_archive_job] = str(self._job_directory)
+            try:
+                self.publish(archive_result)
+            except BaseException:
+                self.abort_job()
+                raise
+        finally:
+            self._job_name, self._job_directory, self._current_run_id = current_job
 
     @abstractmethod
     def get_result(self, archive_id: str | Path) -> ModelDataType:

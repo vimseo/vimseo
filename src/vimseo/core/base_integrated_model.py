@@ -57,6 +57,7 @@ from vimseo.core.gemseo_discipline_wrapper import GemseoDisciplineWrapper
 from vimseo.core.load_case_factory import LoadCaseFactory
 from vimseo.core.model_description import ModelDescription
 from vimseo.core.model_metadata import DEFAULT_METADATA
+from vimseo.core.model_metadata import DerivedMetaDataNames
 from vimseo.core.model_metadata import MetaData
 from vimseo.core.model_metadata import MetaDataNames
 from vimseo.core.model_settings import IntegratedModelSettings
@@ -81,6 +82,7 @@ if TYPE_CHECKING:
     from gemseo.caches.hdf5_cache import HDF5Cache
     from gemseo.core.discipline.discipline_data import DisciplineData
     from gemseo.typing import StrKeyMapping
+    from numpy import ndarray
     from plotly.graph_objs import Figure
 
     from vimseo.core.components.external_software_component import BaseComponent
@@ -1053,7 +1055,8 @@ class IntegratedModel(GemseoDisciplineWrapper):
 
         Args:
             run_ids: The IDs of the runs to put in the cache.
-                If ``None``, use all the runs of the current archive or experiment.
+                If ``None``, use all the runs of the current archive or experiment,
+                except the simulations derived from another one.
                 If empty, the cache is empty.
         """
 
@@ -1150,6 +1153,66 @@ class IntegratedModel(GemseoDisciplineWrapper):
         self._archive_manager.enforce_persistency_policy(result_model)
         self._archive_manager.copy_persistent_files(self._scratch_manager.job_directory)
         return output_data
+
+    def archive_derived_simulation(
+        self,
+        output_data: Mapping[str, ndarray],
+        parent_run_id: str,
+        derivative_wrt: str,
+        cpu_time: float = 0.0,
+        description: str = "",
+    ) -> str:
+        """Archive the derivatives of a simulation of the model, as a simulation.
+
+        The derivatives are computed by the caller. They are archived with the current
+        inputs of the model, the ``derivative_order`` 1, their own ``run_id`` and the
+        one of the simulation differentiated, their parent, so that
+        :meth:`.ModelResults.derivatives` finds them from it. They are never used as
+        outputs of the model: the archive functions return the order 0 only by
+        default, and :meth:`create_cache_from_archive` skips the derivatives.
+
+        Args:
+            output_data: The derivatives, with the names of the outputs they
+                differentiate, and the abscissas of the plots.
+            parent_run_id: The ``run_id`` of the simulation differentiated.
+            derivative_wrt: The input component with respect to which the outputs
+                are derivatives, e.g. ``young_modulus[0]``.
+            cpu_time: The execution time of the derived simulation, in seconds.
+            description: The description of the derived simulation.
+
+        Returns:
+            The ``run_id`` of the derived simulation, empty if the persistency policy
+            of the archive deletes the successful simulations.
+        """
+        if self._archive_manager.whether_to_delete(0):
+            return ""
+        run_id = new_run_id()
+        analysis_node_run = current_analysis_node_run()
+        metadata = asdict(
+            self.generate_metadata({MetaDataNames.error_code: array([0])})
+        )
+        metadata.update({
+            MetaDataNames.run_id: array([run_id]),
+            MetaDataNames.analysis_node_run_id: array([
+                ""
+                if analysis_node_run is None
+                else analysis_node_run.analysis_node_run_id
+            ]),
+            # The model may not have been executed, when the parent is in the cache.
+            MetaDataNames.error_code: array([0]),
+            MetaDataNames.cpu_time: array([cpu_time]),
+            MetaDataNames.description: array([description]),
+            MetaDataNames.persistent_result_files: array([""]),
+            MetaDataNames.directory_scratch_job: array([""]),
+            DerivedMetaDataNames.derivative_order: array([1]),
+            DerivedMetaDataNames.parent_run_id: array([parent_run_id]),
+            DerivedMetaDataNames.derivative_wrt: array([derivative_wrt]),
+        })
+        self._archive_manager.publish_derived({
+            "inputs": self.get_input_data(),
+            "outputs": {**output_data, **metadata},
+        })
+        return run_id
 
     def _manage_persistency(self, output_data):
         """Enforce the scratch-persistency policy (archiving is done separately)."""

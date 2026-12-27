@@ -32,6 +32,7 @@ from vimseo.storage_management import run_kind
 from vimseo.storage_management.base_archive_storage import BaseArchiveManager
 from vimseo.storage_management.base_archive_storage import _order_results
 from vimseo.storage_management.base_archive_storage import create_simulation_summary
+from vimseo.storage_management.base_archive_storage import is_derived
 from vimseo.utilities.json_grammar_utils import EnhancedJSONEncoderArchive
 from vimseo.utilities.model_data import decapsulate_length_one_array
 
@@ -135,16 +136,17 @@ class DirectoryArchive(BaseArchiveManager):
 
     @classmethod
     def _is_finished(cls, archive_dir: Path) -> bool:
-        """Return whether the simulation of a job directory is finished.
+        """Return whether a job directory holds a finished simulation of the model.
 
         A result without status, from an archive older than the statuses, is
-        finished.
+        finished. The outputs of a derived simulation are not the ones of the model.
         """
-        archive_result = json.loads((archive_dir / cls._RESULTS_JSON_FILE).read_text())
-        return (
-            archive_result["metadata"].get(MetaDataNames.status, run_kind.FINISHED)
-            == run_kind.FINISHED
-        )
+        metadata = json.loads((archive_dir / cls._RESULTS_JSON_FILE).read_text())[
+            "metadata"
+        ]
+        return metadata.get(
+            MetaDataNames.status, run_kind.FINISHED
+        ) == run_kind.FINISHED and not is_derived(metadata)
 
     def get_archived_results(
         self, run_ids: Sequence[str] | Sequence[Path] | None = None
@@ -153,7 +155,8 @@ class DirectoryArchive(BaseArchiveManager):
 
         Args:
             run_ids: The paths to the result files of the runs.
-                If ``None``, use all the finished runs of the archive.
+                If ``None``, use all the finished runs of the archive, except the
+                simulations derived from another one.
                 If empty, no result is returned.
 
         Returns:
