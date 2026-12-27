@@ -315,6 +315,31 @@ class ModelResults(ResultsCollection["ModelResult"]):
 
     _KIND = "model results"
 
+    def __init__(self, summaries: DataFrame, *args: Any, **kwargs: Any) -> None:
+        super().__init__(summaries, *args, **kwargs)
+        # The summaries among which the derivatives are searched: the filters keep them.
+        self.__all_summaries = self.summaries
+
+    def _new(
+        self, summaries: DataFrame, ignored: Iterable[str] | None = None
+    ) -> ModelResults:
+        results = super()._new(summaries, ignored)
+        results.__all_summaries = self.__all_summaries
+        return results
+
+    def derivatives(self, run_id: str) -> ModelResults:
+        """Return the simulations holding the derivatives of a simulation.
+
+        They are found even if this collection holds the simulations of order 0 only,
+        as :func:`.open_model_results` does by default.
+
+        Args:
+            run_id: The ``run_id`` of the parent simulation.
+        """
+        return self._new(
+            operations.filter_summaries(self.__all_summaries, parent_run_id=run_id)
+        )
+
     def visualize(self, plot_names: Iterable[str] = ()) -> dict[str, Figure]:
         """Superpose the curves of the results, one figure per plot of the model.
 
@@ -399,6 +424,9 @@ class ModelResults(ResultsCollection["ModelResult"]):
     def to_cache(self, path: str | Path):
         """Return an HDF5 cache of the simulations, e.g. to feed a model.
 
+        The simulations derived from another one are skipped, with a warning: their
+        outputs are not the ones of the model.
+
         Args:
             path: The path of the HDF5 file.
 
@@ -409,11 +437,19 @@ class ModelResults(ResultsCollection["ModelResult"]):
         from numpy import atleast_1d
 
         cache = HDF5Cache(hdf_file_path=path, hdf_node_path="node")
+        derived_run_ids = []
         for result in self:
+            if result.derivative_order:
+                derived_run_ids.append(result.run_id)
+                continue
             data = result.archived_data
             cache.cache_outputs(
                 {name: atleast_1d(value) for name, value in data["inputs"].items()},
                 {name: atleast_1d(value) for name, value in data["outputs"].items()},
+            )
+        if derived_run_ids:
+            LOGGER.warning(
+                f"The derived simulations {derived_run_ids} are not put in the cache."
             )
         return cache
 

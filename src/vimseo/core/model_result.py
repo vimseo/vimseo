@@ -21,6 +21,7 @@ from collections.abc import Iterable
 from collections.abc import Mapping
 from dataclasses import dataclass
 from dataclasses import field
+from dataclasses import replace
 from numbers import Number
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -35,6 +36,7 @@ from pandas import DataFrame
 from vimseo.analysis_nodes.base_result import BaseResult
 from vimseo.analysis_nodes.result_visualization import BasePlotSettings
 from vimseo.api import create_model
+from vimseo.core.model_metadata import DerivedMetaDataNames
 from vimseo.core.model_metadata import MetaDataNames
 from vimseo.storage_management.base_storage_manager import PersistencyPolicy
 from vimseo.storage_management.directory_storage import DirectoryArchive
@@ -43,6 +45,7 @@ from vimseo.utilities.curves import NamedList
 from vimseo.utilities.fields import MeshField
 
 if TYPE_CHECKING:
+    from vimseo.analysis_nodes.post_analysis_nodes.plot_parameters import Plot
     from vimseo.analysis_nodes.result_visualization import Figure
     from vimseo.core.base_integrated_model import IntegratedModel
     from vimseo.storage_management.base_archive_storage import ModelDataType
@@ -219,6 +222,53 @@ class ModelResult(BaseResult):
         """The ``analysis_node_run_id`` of the analysis node run which executed the simulation."""
         return self._get_metadata(MetaDataNames.analysis_node_run_id)
 
+    @property
+    def derivative_order(self) -> int:
+        """The order of the derivatives held by the outputs, 0 for the simulation of a
+        model."""
+        return int(self._get_metadata(DerivedMetaDataNames.derivative_order) or 0)
+
+    @property
+    def parent_run_id(self) -> str:
+        """The ``run_id`` of the simulation from which this one is derived, if any."""
+        return self._get_metadata(DerivedMetaDataNames.parent_run_id)
+
+    @property
+    def derivative_wrt(self) -> str:
+        """The input component, e.g. ``young_modulus[0]``, with respect to which the
+        outputs are derivatives, empty if they are not derivatives."""
+        return self._get_metadata(DerivedMetaDataNames.derivative_wrt)
+
+    @staticmethod
+    def _get_derived_plots(
+        plots: Iterable[Plot], data: Mapping[str, Any], derivative_wrt: str
+    ) -> list[Plot]:
+        """Return the plots of a model adapted to a derived simulation.
+
+        A derived simulation may have a part of the outputs only, and the reference
+        lines of the plots are not relevant to derivatives.
+
+        Args:
+            plots: The plots of the model.
+            data: The inputs and outputs of the derived simulation.
+            derivative_wrt: The input component of the derivatives.
+        """
+        derived_plots = []
+        for plot in plots:
+            if not all(name in data for name in plot.variable_names):
+                continue
+            changes = {"traces": plot.variable_traces}
+            for name, secondary in (("y_label", False), ("y_label_secondary", True)):
+                label = getattr(plot, name) or ", ".join(
+                    trace.y
+                    for trace in plot.variable_traces
+                    if trace.secondary_y is secondary
+                )
+                if label:
+                    changes[name] = f"d({label}) / d({derivative_wrt})"
+            derived_plots.append(replace(plot, **changes))
+        return derived_plots
+
     @classmethod
     def from_dict(
         cls,
@@ -270,12 +320,18 @@ class ModelResult(BaseResult):
             "outputs": dict(model_data["outputs"]),
         }
         result.metadata.model = model.description
-        for name in MetaDataNames:
+        for name in (*MetaDataNames, *DerivedMetaDataNames):
             if name in archive_result["metadata"]:
                 result.metadata.report[name] = archive_result["metadata"][name]
         data = dict(archive_result["inputs"], **archive_result["outputs"])
+        derived = result.derivative_order > 0
+        plots = (
+            cls._get_derived_plots(model.plots, data, result.derivative_wrt)
+            if derived
+            else model.plots
+        )
         plotted_names = []
-        for spec in model.plots:
+        for spec in plots:
             curve_set = CurveSet.from_data(spec, data)
             result.plots.append(curve_set)
             result.curves.extend(
@@ -292,6 +348,8 @@ class ModelResult(BaseResult):
                     result.scalars[variable_names] = data[variable_names]
 
         for field_name in model.FIELDS_FROM_FILE:
+            if derived and field_name not in data:
+                continue
             result.fields[field_name] = [
                 (
                     MeshField.load(

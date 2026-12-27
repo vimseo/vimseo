@@ -103,6 +103,28 @@ class MetaData:
 MetaDataNames = StrEnum("MetaDataNames", [field.name for field in fields(MetaData)])
 
 
+class DerivedMetaDataNames(StrEnum):
+    """The metadata that only the derived simulations have.
+
+    A derived simulation holds the derivatives of the outputs of another one, its
+    parent (see
+    :meth:`.IntegratedModel.archive_derived_simulation`). These metadata exist in the
+    archives only: they are not outputs of the models.
+    """
+
+    derivative_order = "derivative_order"
+    """The order of the derivatives held by the outputs: 1 for a derived simulation.
+
+    A simulation without this metadata is a simulation of a model, of order 0."""
+
+    parent_run_id = "parent_run_id"
+    """The ``run_id`` of the simulation from which this one is derived."""
+
+    derivative_wrt = "derivative_wrt"
+    """The input component with respect to which the outputs are derivatives, e.g.
+    ``young_modulus[0]``."""
+
+
 # Deliberately aberrant values: they only give the types of the metadata to the
 # output grammar of the models, and must never be found in the outputs of a model.
 DEFAULT_METADATA = {

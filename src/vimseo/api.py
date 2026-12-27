@@ -297,6 +297,7 @@ def search_model_results(
     load_case: str = "",
     status: str = "FINISHED",
     query: str = "",
+    derivative_order: int | None = 0,
 ) -> list[dict]:
     """Search the archived simulations, without loading their results.
 
@@ -314,13 +315,17 @@ def search_model_results(
         query: A query on the summaries, e.g.
             ``"`inputs.height` > 45 or load_case == 'ThreePoints'"``, see
             :mod:`vimseo.results.query`.
+        derivative_order: The order of the simulations: 0 for the simulations of the
+            models, 1 for those holding their derivatives, ``None`` for both.
 
     Returns:
         One summary per simulation, from the oldest to the newest: ``run_id``,
         ``study_name``, ``model_name``, ``load_case``, ``status``, ``datetime``,
         ``analysis_node_run_id``, ``uri`` (to load it with :func:`load_model_results`), some
         metadata, and the scalar inputs and outputs as ``inputs.{name}`` and
-        ``outputs.{name}``.
+        ``outputs.{name}``. A simulation of order 1 also has the ``run_id`` of the
+        simulation it differentiates, ``parent_run_id``, and the input of its
+        derivatives, ``derivative_wrt``.
     """
     from pandas import DataFrame
 
@@ -350,6 +355,12 @@ def search_model_results(
         status=status,
         **options,
     )
+    if derivative_order is not None:
+        summaries = [
+            summary
+            for summary in summaries
+            if summary["derivative_order"] == derivative_order
+        ]
     if not query:
         return summaries
     return apply_query(DataFrame(summaries), query).to_dict("records")
@@ -480,6 +491,7 @@ def open_model_results(
     study_name: str = "",
     query: str = "",
     failed: bool | None = None,
+    derivative_order: int | None = 0,
     **metadata,
 ):
     """Open the model results of an archive, as a collection.
@@ -496,6 +508,10 @@ def open_model_results(
         query: A query on the summaries, see :mod:`vimseo.results.query`.
         failed: Whether to keep only the failed simulations (``True``), only the
             others (``False``) or both (``None``).
+        derivative_order: The order of the simulations: 0 for the simulations of the
+            models, 1 for those holding their derivatives, ``None`` for both. Whatever
+            the order, :meth:`.ModelResults.derivatives` finds the derivatives of a
+            simulation.
         **metadata: Values of metadata, e.g. ``model_name="BendingTestAnalytical"``.
 
     Returns:
@@ -509,8 +525,14 @@ def open_model_results(
         archive_manager, directory_archive_root
     )
     summaries = search_model_results(
-        archive_manager, directory_archive_root, study_name, status=""
+        archive_manager,
+        directory_archive_root,
+        study_name,
+        status="",
+        derivative_order=None,
     )
+    if derivative_order is not None:
+        metadata["derivative_order"] = derivative_order
     return ModelResults(
         DataFrame(summaries, columns=None if summaries else ["run_id", "status"]),
         _ModelResultLoader(archive_manager, directory_archive_root),
