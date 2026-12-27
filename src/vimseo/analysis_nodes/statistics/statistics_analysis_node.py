@@ -34,6 +34,10 @@ from vimseo.analysis_nodes.base_composite_analysis_node import BaseCompositeAnal
 from vimseo.analysis_nodes.base_settings import BaseInputs
 from vimseo.analysis_nodes.base_settings import BaseSettings
 from vimseo.analysis_nodes.statistics.statistics_result import StatisticsResult
+from vimseo.analysis_nodes.statistics.tolerance_interval import compute_basis_value
+from vimseo.analysis_nodes.statistics.tolerance_interval import (
+    compute_tolerance_interval,
+)
 from vimseo.config.global_configuration import _configuration as config
 from vimseo.utilities.datasets import DatasetInput
 from vimseo.utilities.datasets import dataset_to_dataframe
@@ -247,14 +251,23 @@ class StatisticsAnalysisNode(BaseCompositeAnalysisNode):
             ("percentile_95", self.result.analysis.compute_percentile, {"order": 95}),
             (
                 "tolerance_interval",
-                self.result.analysis.compute_tolerance_interval,
+                compute_tolerance_interval,
                 {
+                    "analysis": self.result.analysis,
                     "coverage": self._options["coverage"],
                     "confidence": self._options["confidence"],
                 },
             ),
-            ("a_value", self.result.analysis.compute_a_value, {}),
-            ("b_value", self.result.analysis.compute_b_value, {}),
+            (
+                "a_value",
+                compute_basis_value,
+                {"analysis": self.result.analysis, "coverage": 0.99},
+            ),
+            (
+                "b_value",
+                compute_basis_value,
+                {"analysis": self.result.analysis, "coverage": 0.9},
+            ),
         ]
 
         results = OrderedDict()
