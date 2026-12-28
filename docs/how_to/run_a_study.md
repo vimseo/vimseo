@@ -155,7 +155,6 @@ directory. Copy the below instruction in a file whose name ends with
 
 ```
 {
-"N_CPUS": "",
 "JOB_EXECUTOR": "SlurmAbaqus",
 "CMD_ABAQUS_CAE": "abq2022hf1 cae noGUI={{abaqus_script}}",
 "CMD_ABAQUS_RUN": "",
@@ -190,7 +189,7 @@ activate_logger(level=LOGGER_LEVELS["info"])
 model = create_model("OpfmPlate", "PST", check_subprocess=True, directory_naming_method="NUMBERED")
 model.cache = None
 model.set_n_cpus(12)
-print(model._run_processor.n_cpus)
+print(model.n_cpus)
 model.execute()
 print(model.get_output_data())
 ```

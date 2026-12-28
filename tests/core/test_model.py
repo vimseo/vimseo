@@ -134,6 +134,16 @@ def test_set_n_cpus(tmp_wd):
     assert job_executor.options["job_name"] == "my_job"
 
 
+@pytest.mark.parametrize("n_cpus", [0, -1])
+def test_set_n_cpus_lower_than_one(tmp_wd, n_cpus):
+    """Check that a number of CPUs lower than 1 is rejected and changes nothing."""
+    model = create_model("MockExternalSoftware", "LC1")
+    model.set_n_cpus(4)
+    with pytest.raises(ValueError, match="greater than or equal to 1"):
+        model.set_n_cpus(n_cpus)
+    assert model.n_cpus == 4
+
+
 def test_set_n_cpus_without_job_executor(tmp_wd):
     """Check that a model whose run component has no job executor raises an error."""
     model = create_model("MockModel", "LC1")
