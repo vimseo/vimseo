@@ -66,7 +66,8 @@ print("The measured data: ", reference_data)
 
 
 # %%
-# Then, the validation case analysis node is created and executed:
+# Then, the validation case analysis node is created and executed.
+# The uncertainty of the measurements is given as a standard deviation:
 validation_analysis_node = DeterministicValidationCase(
     working_directory="deterministic_validation_case"
 )
@@ -81,6 +82,7 @@ results = validation_analysis_node.execute(
             "AbsoluteErrorMetric",
         ],
         output_names=["reaction_forces"],
+        typeb_uncertainties={"reaction_forces": 2.0},
     ),
 )
 validation_analysis_node.save_results()
@@ -115,7 +117,11 @@ figs["parallel_coordinates_RelativeErrorMetric_reaction_forces"]
 figs["error_scatter_matrix_RelativeErrorMetric_reaction_forces"]
 
 # %%
-# a predict-versus-true plot:
+# a map of the error in the space of the inputs, with a cell per pair of input values:
+figs["error_map_RelativeErrorMetric_reaction_forces"]
+
+# %%
+# a predict-versus-true plot, whose error bars show the uncertainty of the measurements:
 figs["predict_vs_true_RelativeErrorMetric_reaction_forces"]
 
 # %%

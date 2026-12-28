@@ -31,6 +31,7 @@ from pandas import DataFrame
 from pydantic import Field
 
 from vimseo.analysis_nodes.base_analysis_node import BaseResult
+from vimseo.analysis_nodes.error_map_aggregation import ErrorMapAggregation
 from vimseo.analysis_nodes.result_visualization import BasePlotSettings
 from vimseo.analysis_nodes.result_visualization import create_figure
 from vimseo.analysis_nodes.result_visualization import flatten_numbers
@@ -54,6 +55,29 @@ class VerificationVisualizationSettings(BasePlotSettings):
         default=(),
         description="The names of the outputs whose error histograms are plotted. "
         "If empty, use all the outputs of the verification.",
+    )
+    input_names: tuple[str, ...] = Field(
+        default=(),
+        description="The names of the inputs shown in the plots. "
+        "If empty, use all the inputs.",
+    )
+    error_map_slice_input_name: str = Field(
+        default="",
+        description="The name of the input defining the slices of the error map: "
+        "a map of the two other inputs is drawn for each of its values. "
+        "It needs exactly three varying scalar inputs, selected with ``input_names`` "
+        "if there are more. If empty, a map is drawn for each pair of inputs.",
+    )
+    error_map_aggregation: ErrorMapAggregation = Field(
+        default=ErrorMapAggregation.MEAN,
+        description="How the errors of the samples located in a same cell of the error "
+        "map are aggregated.",
+    )
+    error_map_n_bins: int = Field(
+        default=5,
+        ge=1,
+        description="The number of intervals of the inputs having many values "
+        "in the error map.",
     )
 
 
@@ -128,6 +152,15 @@ class VerificationResult(BaseResult):
     def get_plot_choices(self) -> dict[str, list[str]]:
         if self.element_wise_metrics is None or not self.integrated_metrics:
             return {}
+
+        from vimseo.analysis_nodes.post_analysis_nodes.error_map_plot import (
+            get_varying_inputs,
+        )
+
+        input_names = self.element_wise_metrics.get_variable_names(
+            IODataset.INPUT_GROUP
+        )
+        varying_input_names = list(get_varying_inputs(self.element_wise_metrics))
         return {
             "metric_names": list(self.integrated_metrics),
             "output_names": list(
@@ -136,6 +169,13 @@ class VerificationResult(BaseResult):
                     for output_names in self.integrated_metrics.values()
                     for name in output_names
                 )
+            ),
+            **({"input_names": input_names} if input_names else {}),
+            # The slices need exactly three inputs.
+            **(
+                {"error_map_slice_input_name": varying_input_names}
+                if len(varying_input_names) == 3
+                else {}
             ),
         }
 
@@ -147,6 +187,7 @@ class VerificationResult(BaseResult):
 
         from gemseo.post.dataset.scatter_plot_matrix import ScatterMatrix
 
+        from vimseo.analysis_nodes.post_analysis_nodes.error_map_plot import ErrorMap
         from vimseo.analysis_nodes.post_analysis_nodes.verification_plots import (
             ErrorMetricHistogramPlotter,
         )
@@ -158,9 +199,13 @@ class VerificationResult(BaseResult):
         )
 
         figures = {}
-        input_names = self.element_wise_metrics.get_variable_names(
-            group_name=IODataset.INPUT_GROUP
-        )
+        input_names = [
+            name
+            for name in self.element_wise_metrics.get_variable_names(
+                group_name=IODataset.INPUT_GROUP
+            )
+            if not settings.input_names or name in settings.input_names
+        ]
         for metric_name in settings.metric_names or tuple(self.integrated_metrics):
             output_names = settings.output_names or tuple(
                 self.integrated_metrics[metric_name]
@@ -177,13 +222,14 @@ class VerificationResult(BaseResult):
                 )
                 # The scalar errors versus the inputs, to see where the error is large.
                 sizes = dataset.variable_names_to_n_components
-                metric_names = [
+                scalar_output_names = [
                     name
-                    for name in (
-                        _comparison_renaming(output_name, metric_name)
-                        for output_name in output_names
-                    )
-                    if sizes.get(name) == 1
+                    for name in output_names
+                    if sizes.get(_comparison_renaming(name, metric_name)) == 1
+                ]
+                metric_names = [
+                    _comparison_renaming(name, metric_name)
+                    for name in scalar_output_names
                 ]
                 variable_names = [*input_names, *metric_names]
                 scatter_matrix = ScatterMatrix(
@@ -194,6 +240,17 @@ class VerificationResult(BaseResult):
                 figures[f"errors_vs_inputs_{metric_name}"] = scatter_matrix.execute(
                     save=False, show=False
                 )[0]
+                for output_name in scalar_output_names:
+                    figures[f"error_map_{metric_name}_{output_name}"] = create_figure(
+                        ErrorMap,
+                        self.element_wise_metrics,
+                        metric_name,
+                        output_name,
+                        input_names=settings.input_names,
+                        slice_input_name=settings.error_map_slice_input_name,
+                        aggregation=settings.error_map_aggregation,
+                        n_bins=settings.error_map_n_bins,
+                    )
 
             for output_name in output_names:
                 figures[f"error_metric_histogram_{metric_name}_{output_name}"] = (

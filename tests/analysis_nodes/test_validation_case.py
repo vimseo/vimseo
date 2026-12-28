@@ -297,11 +297,69 @@ def test_validation_plots(tmp_wd, deterministic_validation_case):
         "error_scatter_matrix_RelativeErrorMetric_y4",
         "parallel_coordinates_RelativeErrorMetric_y4",
         "predict_vs_true_RelativeErrorMetric_y4",
+        "error_map_RelativeErrorMetric_y4",
         "integrated_metric_bars_RelativeErrorMetric",
     ]
     assert set(figures) == set(expected_keys)
     for key in expected_keys:
         assert (directory / f"{key}.html").is_file()
+
+
+def _get_error_bars(figure):
+    """Return whether the reference and the simulated values have error bars."""
+    points = [trace for trace in figure.data if trace.mode == "markers"]
+    return points[0].error_x, points[0].error_y
+
+
+def test_predict_vs_true_without_uncertainty(tmp_wd, deterministic_validation_case):
+    """Check that a deterministic validation has no error bar by default."""
+    figure = deterministic_validation_case.result.plot(
+        metric_names=["RelativeErrorMetric"]
+    )["predict_vs_true_RelativeErrorMetric_y4"]
+    assert [error_bar.visible for error_bar in _get_error_bars(figure)] == [
+        False,
+        False,
+    ]
+
+
+def test_predict_vs_true_typeb_uncertainty(tmp_wd, reference_data):
+    """Check that the uncertainty of the measurements gives error bars, including once
+    the result is loaded from a file."""
+    model = create_model("MockModelPersistent", "LC1")
+    model.EXTRA_INPUT_GRAMMAR_CHECK = True
+    result = DeterministicValidationCase().execute(
+        inputs=DeterministicValidationCaseInputs(
+            model=model, reference_data=reference_data
+        ),
+        settings=DeterministicValidationCaseSettings(
+            output_names=["y4"],
+            metric_names=["RelativeErrorMetric"],
+            typeb_uncertainties={"y4": 0.5},
+        ),
+    )
+    result.to_hdf5("result.hdf5")
+    for case_result in [result, ValidationCaseResult.from_hdf5("result.hdf5")]:
+        figure = case_result.plot()["predict_vs_true_RelativeErrorMetric_y4"]
+        error_x, error_y = _get_error_bars(figure)
+        assert error_x.visible
+        assert_allclose(error_x.array, 1.96 * 0.5)
+        assert not error_y.visible
+
+
+def test_predict_vs_true_stochastic_points(tmp_wd, stochastic_case_result):
+    """Check that the error bars of stochastic points combine the dispersion of their
+    samples and the uncertainties given in their settings."""
+    points = stochastic_case_result.stochastic_point_results
+    points[0].metadata.settings["typeb_uncertainties"] = {"y1": 1.0}
+    figures = stochastic_case_result.plot()
+    # The inputs of the stochastic points are noisy.
+    assert not any(key.startswith("error_map") for key in figures)
+    error_x, error_y = _get_error_bars(
+        figures["predict_vs_true_RelativeErrorMetric_y1"]
+    )
+    # The variance of [2, 4] is 2.
+    assert_allclose(error_x.array, 1.96 * array([3.0, 2.0]) ** 0.5)
+    assert_allclose(error_y.array, 1.96 * array([2.0, 2.0]) ** 0.5)
 
 
 def test_to_dataframe(tmp_wd, stochastic_case_result):

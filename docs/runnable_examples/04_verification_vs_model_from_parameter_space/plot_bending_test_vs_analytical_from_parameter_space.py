@@ -150,6 +150,11 @@ figures = verificator.result.plot(
 )
 
 # %%
+# a map of the errors for each pair of inputs, whose cells show the mean error of their
+# samples (the errors are null here, since the model is compared to itself):
+figures["error_map_RelativeErrorMetric_reaction_forces"]
+
+# %%
 # and an histogram of the errors:
 figures["error_metric_histogram_RelativeErrorMetric_reaction_forces"]
 
