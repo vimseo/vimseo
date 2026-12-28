@@ -20,26 +20,18 @@ from vimseo.workflow.workflow import Workflow
 
 
 def test_workflow_from_json(tmp_wd):
-    """Check that a workflow can be instantiated from a json file."""
-    # TODO Sebastien review faulty test : should you add error_code and cpu_time to
-    #  the workflow described in
-    #  vimseo/src/vimseo/workflow/sebastien.bocquet_2024-10-07_T08-31-01_Workflow.json
+    """Check that a workflow can be instantiated from a json file and executed.
 
-    workflow = Workflow.from_json_path(
-        WORKFLOW_LIB_DIR / "space__model__sensitivity_workflow.json"
-    )
-    output_data = workflow.execute()
-    assert set(output_data.keys()) == {"m1", "ps1", "sens1"}
-
-
-def test_set_reader_dir_path(tmp_wd):
-    """Check that the path to the directories containing the input data can be
-    modified."""
+    The directory of the file read by its reader analysis node is set beforehand, as
+    the ``workflow_executor`` does.
+    """
     workflow = Workflow.from_json_path(
         WORKFLOW_LIB_DIR / "parameter_space_reader__model__sensitivity_workflow.json"
     )
-    workflow._set_input_file_dir_path("foo")
-    assert (
-        workflow.steps["ParameterSpaceReader"].analysis_node_settings.directory_path
-        == "foo"
-    )
+    workflow._set_input_file_dir_path(WORKFLOW_LIB_DIR)
+    assert workflow.steps[
+        "ParameterSpaceReader"
+    ].analysis_node_settings.directory_path == str(WORKFLOW_LIB_DIR)
+    output_data = workflow.execute()
+    assert set(output_data.keys()) == {"ps1", "m1", "indices1"}
+    assert set(output_data["indices1"].mu_star["y1"][0]) == {"x1", "x2"}

@@ -1,0 +1,30 @@
+{
+  "parameter_space": {
+    "x2": {
+      "lower": 4.0,
+      "upper": 6.0,
+      "name": "Uniform",
+      "size": 1
+    },
+    "x1": {
+      "lower": 0.0,
+      "upper": 2.0,
+      "name": "Uniform",
+      "size": 1
+    }
+  },
+  "metadata": {
+    "generic": {
+      "datetime": "10-12-2026_22-02-25",
+      "version": "0.2.0"
+    },
+    "misc": {},
+    "settings": {},
+    "report": {},
+    "model": null,
+    "analysis_node_run_id": "",
+    "parent_analysis_node_run_id": "",
+    "child_analysis_node_run_ids": [],
+    "simulation_run_ids": []
+  }
+}

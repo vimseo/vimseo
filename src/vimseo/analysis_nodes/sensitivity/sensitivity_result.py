@@ -43,14 +43,10 @@ if TYPE_CHECKING:
 
 LOGGER = logging.getLogger(__name__)
 
-_MORRIS_ALGORITHMS = ("Morris", "MorrisAnalysis")
-"""The names of the Morris sensitivity analysis."""
-
 _MAIN_INDEX_NAMES = {
     "Morris": "mu_star",
-    "MorrisAnalysis": "mu_star",
     "HSIC": "r2_hsic",
-    "HSICAnalysis": "r2_hsic",
+    "Sobol": "first",
 }
 """The names of the main indices of the sensitivity analyses."""
 
@@ -83,21 +79,34 @@ class SensitivityResult(BaseResult):
 
     variable_dimensions: Mapping[str, int] = field(default_factory=dict)
 
+    @property
+    def _sensitivity_algo(self) -> str:
+        """The name of the sensitivity analysis, e.g. ``"Morris"``."""
+        settings = self.metadata.settings
+        # The results of VIMSEO 0.2 name the analysis in the settings of the node,
+        # possibly by the name of its GEMSEO class, e.g. "MorrisAnalysis".
+        algo = (settings.get("sensitivity_settings") or {}).get(
+            "sensitivity_algo"
+        ) or settings.get("sensitivity_algo", "")
+        return algo.removesuffix("Analysis")
+
     def get_indices_dataframe(self, index_name: str = "") -> DataFrame:
         """Return sensitivity indices as a table.
 
         Args:
             index_name: The name of the indices, e.g. ``"mu_star"`` or ``"sigma"``
-                for a Morris analysis, ``"hsic"`` or ``"r2_hsic"`` for a HSIC one.
+                for a Morris analysis, ``"hsic"`` or ``"r2_hsic"`` for a HSIC one,
+                ``"first"`` or ``"total"`` for a Sobol' one.
                 If empty, use the main indices of the analysis,
-                i.e. ``"mu_star"`` for Morris and ``"r2_hsic"`` for HSIC.
+                i.e. ``"mu_star"`` for Morris, ``"r2_hsic"`` for HSIC
+                and ``"first"`` for Sobol'.
 
         Returns:
             The indices, with a row per input component
             and a column per non-constant output component.
         """
         if not index_name:
-            index_name = _MAIN_INDEX_NAMES[self.metadata.settings["sensitivity_algo"]]
+            index_name = _MAIN_INDEX_NAMES[self._sensitivity_algo]
 
         indices = self.indices
         indices = (
@@ -137,10 +146,8 @@ class SensitivityResult(BaseResult):
     def _create_figures(
         self, settings: SensitivityVisualizationSettings
     ) -> dict[str, Figure]:
-        if (
-            self.analysis is None
-            or self.metadata.settings.get("sensitivity_algo") not in _MORRIS_ALGORITHMS
-        ):
+        is_sobol = self._sensitivity_algo == "Sobol"
+        if self.analysis is None or self._sensitivity_algo not in {"Morris", "Sobol"}:
             return {}
 
         output_names = settings.output_names or self.analysis.default_output_names
@@ -169,21 +176,24 @@ class SensitivityResult(BaseResult):
             else:
                 final_names.append(name)
 
-        # gemseo's standard mu*/sigma scatter plot keys its indices by
-        # whole input-variable name and assumes one scalar value per name,
-        # so it cannot mix a vector-valued input (several components) with
-        # a scalar one on the same chart; restrict it to scalar inputs
-        # (already fully covered by the radar and bar plots above).
-        scalar_input_names = [
-            name
-            for name in self.analysis.input_names
-            if self.variable_dimensions[name] == 1
-        ]
+        # The Morris analysis handles the vector inputs, shown by the radar and bar
+        # plots above. Only the (mu*, sigma) plot of GEMSEO does not: it expects
+        # one value per input, so it shows the scalar inputs only.
+        # The plot of the Sobol' indices of GEMSEO shows all the inputs.
+        input_names = (
+            self.analysis.input_names
+            if is_sobol
+            else [
+                name
+                for name in self.analysis.input_names
+                if self.variable_dimensions[name] == 1
+            ]
+        )
         for name in final_names:
             key = name if isinstance(name, str) else f"{name[0]}[{name[1]}]"
             figures[f"standard_plot_{key}"] = self.analysis.plot(
                 output=name,
-                input_names=scalar_input_names,
+                input_names=input_names,
                 show=False,
                 save=False,
             )
