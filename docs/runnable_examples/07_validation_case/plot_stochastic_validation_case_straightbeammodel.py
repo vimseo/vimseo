@@ -209,7 +209,7 @@ case_result
 # A validation point result can be plotted to compare the measured and simulated
 # distributions of the quantity of interest.
 result = results[0]
-figs = result.plot(output_names=["reaction_forces"], show=True)
+figs = result.plot(output_names=["reaction_forces"])
 figs["PDF_comparison_reaction_forces"]
 
 # %%
@@ -226,7 +226,6 @@ figs["CDF_comparison_reaction_forces"]
 figs = case_result.plot(
     metric_names=["AbsoluteRelativeErrorP90"],
     output_names=["reaction_forces"],
-    show=True,
 )
 # a parallel coordinates plot:
 figs["parallel_coordinates_AbsoluteRelativeErrorP90_reaction_forces"]

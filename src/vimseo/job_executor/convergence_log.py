@@ -76,9 +76,10 @@ def is_significant_msg_line(line: str) -> bool:
 def tail_new_lines(path: Path, cursor: int) -> tuple[list[str], int]:
     """Return the complete lines of ``path`` located after ``cursor``.
 
-    The cursor is a line count: the number of complete lines already consumed on a
-    previous call. A trailing line that is not yet terminated by a newline is held
-    back (not returned) until it is complete, so half-flushed lines are never emitted.
+    The cursor is a byte offset: the end of the complete lines already consumed on a
+    previous call. Only the bytes after it are read. A trailing line that is not yet
+    terminated by a newline is held back (not returned) until it is complete, so
+    half-flushed lines are never emitted.
 
     Missing, empty or unreadable files yield no new lines. If the file is shorter
     than ``cursor`` (it was truncated or recreated in place), the cursor is reset
@@ -86,26 +87,29 @@ def tail_new_lines(path: Path, cursor: int) -> tuple[list[str], int]:
 
     Args:
         path: The file to read.
-        cursor: The number of complete lines already consumed.
+        cursor: The byte offset of the end of the lines already consumed.
 
     Returns:
         The new complete lines (without trailing newlines) and the updated cursor.
     """
     try:
-        text = path.read_text(errors="replace")
+        with path.open("rb") as file_:
+            size = file_.seek(0, 2)
+            if size < cursor:
+                cursor = 0
+            file_.seek(cursor)
+            data = file_.read()
     except OSError:
         return [], cursor
 
-    if not text:
+    if not size:
         return [], 0
 
-    lines = text.splitlines(keepends=True)
     # Hold back a trailing partial line (no newline yet).
-    if lines and not lines[-1].endswith(("\n", "\r")):
-        lines = lines[:-1]
+    end = data.rfind(b"\n") + 1
+    if not end:
+        return [], cursor
 
-    if cursor > len(lines):
-        cursor = 0
-
-    new_lines = [line.rstrip("\r\n") for line in lines[cursor:]]
-    return new_lines, len(lines)
+    text = data[:end].decode(errors="replace")
+    new_lines = [line.rstrip("\r") for line in text.split("\n")[:-1]]
+    return new_lines, cursor + end

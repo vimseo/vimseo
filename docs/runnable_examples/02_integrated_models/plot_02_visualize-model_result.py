@@ -74,7 +74,7 @@ result = ModelResult.from_dict({
     "inputs": model.get_input_data(),
     "outputs": model.get_output_data(),
 })
-figs = model.plot_results(show=True, save=False)
+figs = model.plot_results(save=False)
 figs["deflection_profile_vs_position_profile_for_deflection"]
 
 # %%
@@ -404,7 +404,7 @@ for spec in multi_curve_model.plots:
 # colours are taken from the default palette. Since the axis holds several lines, it
 # is labelled with the variable names and drawn in black:
 multi_curve_model.execute()
-multi_figs = multi_curve_model.plot_results(show=True, save=False)
+multi_figs = multi_curve_model.plot_results(save=False)
 multi_figs["energy_strain_history_and_2_more_vs_displacement_history"]
 
 # %%

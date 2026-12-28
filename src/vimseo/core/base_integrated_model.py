@@ -648,7 +648,7 @@ class IntegratedModel(GemseoDisciplineWrapper):
         )
 
         if self._whether_use_scratch_dir():
-            self._scratch_manager.create_job_directory()
+            self._scratch_manager.create_job_directory(self._run_id)
             LOGGER.info(
                 f"Current scratch directory is {self._scratch_manager._job_directory}."
             )
@@ -1116,7 +1116,7 @@ class IntegratedModel(GemseoDisciplineWrapper):
                 f"{missing_fields}."
             )
 
-        self._archive_manager.add_persistent_file_names([
+        self._archive_manager._set_job_file_names([
             file_name
             for file_names in field_file_names.values()
             for file_name in file_names

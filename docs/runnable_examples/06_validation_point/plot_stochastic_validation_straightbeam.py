@@ -203,7 +203,6 @@ validation_point_analysis_node.save_results(prefix=f"batch_{batch}")
 figures = validation_point_analysis_node.result.plot(
     directory_path=validation_point_analysis_node.working_directory,
     output_names=["reaction_forces"],
-    show=True,
     save=True,
 )
 

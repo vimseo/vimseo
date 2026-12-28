@@ -18,7 +18,7 @@ r"""
 Local sensitivity analysis: One-factor-at-a-Time
 ================================================
 
-The :class:`~.OATSensitivityAnalysisNode` measures the influence of each input of a model
+The ``OATSensitivityAnalysisNode`` measures the influence of each input of a model
 around nominal values: from a center $x_0$,
 each input component $i$ varies alone by a physical step $h_i$,
 the other ones remaining at the center.
@@ -175,7 +175,7 @@ figures["tornado_reaction_forces"]
 # %%
 # Using the samples of a star DOE prepared in advance
 # ---------------------------------------------------
-# The star DOE can also be executed beforehand by a :class:`~.DOEAnalysisNode`
+# The star DOE can also be executed beforehand by a ``DOEAnalysisNode``
 # with the DOE algorithm ``"StarDOE"``, whose settings are passed through
 # ``algo_settings``.
 # Here, a one-sided star.
@@ -195,7 +195,7 @@ doe_analysis_node.execute(
 doe_analysis_node.result.dataset
 
 # %%
-# Its result is passed to the :class:`~.OATSensitivityAnalysisNode` as ``doe_result``:
+# Its result is passed to the ``OATSensitivityAnalysisNode`` as ``doe_result``:
 # the model is not executed again.
 # This result records the DOE algorithm, which the analysis node checks,
 # and its settings, from which the analysis node reads whether the star is two-sided.

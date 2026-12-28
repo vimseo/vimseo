@@ -116,8 +116,9 @@ validation.execute(
 )
 
 # %%
-# The element-wise error metrics can be obtained, together with the input variables.
-print(validation.result.element_wise_metrics)
+# The result shows the integrated metrics and the element-wise error metrics,
+# together with the input variables:
+print(validation.result)
 
 # Standard validation plots can be shown. For vector inputs, each of its
 # components are considered as scalar inputs. So for the input space

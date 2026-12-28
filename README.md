@@ -107,17 +107,31 @@ The plugins of **VIMSEO** are:
 | vimseo-ductile | Advanced failure models to study the ductility of light alloys. |
 | vimseo-advanced-methods | Advanced VV&UQ methods, e.g. metrics accounting for the finite number of tests. |
 
-`pip install vimseo` installs the latest release of **VIMSEO**. Its plugins are not
-necessarily released for it.
-
 The plugins are hosted on a private forge. To get access, ask
 sebastien.bocquet@irt-saintexupery.com or ludovic.barriere@irt-saintexupery.com.
 
-To benefit from the latest developments, install **VIMSEO** from its branch `main`
-and the plugins from their branch `develop`:
+The plugins are not on PyPI, and some of them depend on other plugins through the
+`[tool.uv.sources]` table of their `pyproject.toml`, which pip ignores: **install them
+with [uv](https://docs.astral.sh/uv/), not with pip**. On Linux, the script
+`tools/plugin_install/install_vimseo_plugins.sh` installs **VIMSEO** and plugins in a
+virtual environment, uv included:
 
 ```
-pip install "vimseo @ git+https://github.com/vimseo/vimseo.git@main"
+./tools/plugin_install/install_vimseo_plugins.sh ~/vimseo_work                           # the composite plugins
+PLUGINS="vimseo-abaqus" ./tools/plugin_install/install_vimseo_plugins.sh ~/vimseo_work   # vimseo-abaqus alone
+```
+
+See [Plugin installation](https://vimseo.github.io/vimseo/latest/user_guide/plugin_installation/)
+for the prerequisites, the installation by hand, the Abaqus configuration and a first
+test.
+
+The script installs the latest release of **VIMSEO** (or `VIMSEO_VERSION`) with the
+branch `develop` of the plugins. The plugins are not released together with
+**VIMSEO**: when their branch `develop` needs a development version of **VIMSEO**,
+install it from its branch `main` in the environment:
+
+```
+uv pip install "vimseo @ git+https://github.com/vimseo/vimseo.git@main"
 ```
 
 ### Offline installation

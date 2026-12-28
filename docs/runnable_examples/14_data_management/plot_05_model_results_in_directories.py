@@ -83,6 +83,17 @@ model.execute({"x1": atleast_1d(3.0), "x2": atleast_1d(-1.0)})
 # | `study_name="my_study"` | `{root}/my_study/{model}/{load_case}/{run_id}` | `{root}/my_study/{model}/{load_case}/{other_run_id}` |
 # | `job_name="my_job"` | `{root}/default_study/{model}/{load_case}/my_job` | the same directory: fails, unless overwriting is accepted |
 #
+# Set ``job_name`` for a single simulation only. In a DOE, all the simulations share its
+# directories:
+#
+# - executed one after the other, the second simulation raises a ``FileExistsError``;
+# - executed in parallel (``n_processes`` greater than 1), the simulations fail but the
+#   DOE does not stop: the errors are in the log, and samples are missing from its
+#   result. This also happens with an ``MlflowArchive``, since the scratch directory is
+#   shared too.
+#
+# Without ``job_name``, each simulation has its own directories.
+#
 # The study of a model is changed between two executions with
 # ``model.archive_manager.set_study_name("other_study")``.
 archived_model_runs = search_model_results(**archive)

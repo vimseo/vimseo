@@ -17,6 +17,7 @@
 
 from __future__ import annotations
 
+from math import gamma
 from typing import Any
 
 from pydantic import BaseModel
@@ -29,7 +30,35 @@ from vimseo.utilities.distribution import DistributionParameters
 
 #: The distribution names a material property can be defined with,
 #: ``""`` standing for a deterministic property.
-SUPPORTED_DISTRIBUTIONS = ("", "Normal", "Uniform")
+SUPPORTED_DISTRIBUTIONS = (
+    "",
+    "Normal",
+    "Uniform",
+    "Triangular",
+    "Weibull",
+    "Exponential",
+)
+
+_SCALED_PARAMETERS = {
+    "Normal": ("mu", "sigma"),
+    "Triangular": ("lower", "mode", "upper"),
+    "Weibull": ("location", "scale"),
+    "Exponential": ("loc",),
+}
+"""The parameters proportional to the variable, for the distributions scaled when the
+value of the property is updated."""
+
+
+def _compute_mean(distribution: DistributionParameters) -> float:
+    """Compute the mean of a scaled distribution, without its truncation."""
+    if distribution.name == "Normal":
+        return distribution.mu
+    if distribution.name == "Triangular":
+        return (distribution.lower + distribution.mode + distribution.upper) / 3
+    if distribution.name == "Exponential":
+        return distribution.loc + 1 / distribution.rate
+    offset = distribution.scale * gamma(1 + 1 / distribution.shape)
+    return distribution.location + (offset if distribution.use_weibull_min else -offset)
 
 
 class MaterialProperty(BaseModel):
@@ -52,7 +81,8 @@ class MaterialProperty(BaseModel):
         """Reject distributions that a material property cannot handle."""
         if distribution.name not in SUPPORTED_DISTRIBUTIONS:
             msg = (
-                f"Only deterministic, Normal and Uniform distributions are supported "
+                f"Only deterministic, {', '.join(SUPPORTED_DISTRIBUTIONS[1:-1])} and "
+                f"{SUPPORTED_DISTRIBUTIONS[-1]} distributions are supported "
                 f"for a material property, got a {distribution.name} distribution."
             )
             raise ValueError(msg)
@@ -74,3 +104,41 @@ class MaterialProperty(BaseModel):
         if self.distribution:
             self.distribution.lower_bound = self.lower_bound
             self.distribution.upper_bound = self.upper_bound
+
+    def _get_updated(self, value: float) -> MaterialProperty:
+        """Return a copy of the property with a new value.
+
+        Args:
+            value: The new value.
+
+        Raises:
+            ValueError: If the value is out of the bounds of the property, or if the
+                distribution cannot be scaled to it.
+        """
+        data = self.model_dump()
+        data["value"] = value
+        # A Uniform distribution is left unchanged: the value of the property is not
+        # its mean in general, but any value within its bounds.
+        name = self.distribution.name
+        if name not in _SCALED_PARAMETERS:
+            return MaterialProperty(**data)
+
+        mean = _compute_mean(self.distribution)
+        if value != mean:
+            if value * mean <= 0:
+                msg = (
+                    f"The {name} distribution of the material property {self.name} "
+                    f"cannot be scaled from the mean {mean} to {value}: they must be "
+                    f"non-zero and have the same sign."
+                )
+                raise ValueError(msg)
+            factor = value / mean
+            parameters = data["distribution"]
+            for parameter_name in _SCALED_PARAMETERS[name]:
+                parameters[parameter_name] *= factor
+            if name == "Normal":
+                # Without round-off error.
+                parameters["mu"] = value
+            elif name == "Exponential":
+                parameters["rate"] /= factor
+        return MaterialProperty(**data)

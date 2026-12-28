@@ -28,6 +28,7 @@ from vimseo.problems.mock.mock_model_persistent.mock_model_persistent import (
     MockComponentStandalonePersistent_LC1,
 )
 from vimseo.storage_management.base_storage_manager import PersistencyPolicy
+from vimseo.storage_management.directory_storage import DirectoryArchive
 
 
 @pytest.mark.parametrize("persistency_policy", list(PersistencyPolicy))
@@ -278,11 +279,29 @@ def test_persistent_file_names(tmp_wd):
         == MockComponentStandalonePersistent_LC1._PERSISTENT_FILE_NAMES
     )
 
-    # Persisting filenames from fields.
+    # Persisting filenames from fields, once whatever the previous executions.
     model = create_model("MockModelFields", "LC1")
     model.EXTRA_INPUT_GRAMMAR_CHECK = True
-    model.execute()
-    assert model.archive_manager.persistent_file_names == ["Pyramid.vtk"]
+    model.set_cache(Discipline.CacheType.NONE)
+    for _ in range(2):
+        model.execute()
+        assert model.archive_manager.persistent_file_names == ["Pyramid.vtk"]
+
+
+def test_job_file_names(tmp_wd):
+    """Check that the files of a job replace the ones of the previous job, contrary to
+    the files archived for every job, and that a file is given once."""
+    archive_manager = DirectoryArchive(
+        PersistencyPolicy.DELETE_NEVER,
+        "model",
+        "load_case",
+        persistent_file_names=["a.txt"],
+    )
+    archive_manager._set_job_file_names(["field_1.vtk", "a.txt"])
+    assert archive_manager.persistent_file_names == ["a.txt", "field_1.vtk"]
+    archive_manager.add_persistent_file_names(["b.txt"])
+    archive_manager._set_job_file_names(["field_2.vtk"])
+    assert archive_manager.persistent_file_names == ["a.txt", "b.txt", "field_2.vtk"]
 
 
 def test_copy_of_fields(tmp_wd):
@@ -298,3 +317,22 @@ def test_copy_of_fields(tmp_wd):
         / output_data["pyramid"][0]
         == model.archive_manager.job_directory / "Pyramid.vtk"
     )
+
+
+def test_scratch_directory_is_named_by_the_run_id(tmp_wd):
+    """The scratch and archive directories of a simulation have the same name, its
+    run_id, so that parallel simulations do not share a scratch directory."""
+    m = create_model(
+        "MockModelPersistent",
+        "LC1",
+        directory_scratch_persistency=PersistencyPolicy.DELETE_NEVER,
+    )
+    m.set_cache(Discipline.CacheType.NONE)
+
+    run_ids = [m.execute()[MetaDataNames.run_id][0] for _ in range(2)]
+
+    assert m.scratch_job_directory.name == run_ids[-1]
+    assert m.archive_manager.job_directory.name == run_ids[-1]
+    assert {
+        path.name for path in Path("default_scratch/MockModelPersistent/LC1").iterdir()
+    } == set(run_ids)

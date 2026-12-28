@@ -52,12 +52,17 @@ class DirectoryScratch(BaseStorageManager):
         """The root directory where results are stored."""
         return str(self._root_directory.absolute())
 
-    def create_job_directory(self):
-        """Create a new job directory."""
+    def create_job_directory(self, run_id: str = "") -> None:
+        """Create the job directory of a simulation.
+
+        Args:
+            run_id: The ``run_id`` of the simulation, naming the job directory when
+                there is no job name, as in the archive. If both are empty, the
+                directory is numbered, which is not safe when several processes
+                create their directories at the same time.
+        """
         self._job_directory = self._create_job_directory(
-            self._root_directory,
-            self._job_name,
-            self._job_sub_path,
+            self._root_directory, self._job_name or run_id, self._job_sub_path
         )
 
     def delete_job_directory(self):

@@ -28,7 +28,7 @@ A common workflow is then:
    here a Gaussian process regressor,
 3. estimate the Sobol' indices on the surrogate, which is cheap to evaluate.
 
-The :class:`~.TanOpenHole` model, a plate with a hole under tension,
+The ``TanOpenHole`` model, a plate with a hole under tension,
 illustrates this workflow:
 the Sobol' indices of its reserve factor rank the geometry, the load
 and the ply strength by their contribution to its variability.
@@ -137,7 +137,7 @@ doe_result.dataset
 # %%
 # The Gaussian process surrogate
 # ------------------------------
-# The :class:`~.SurrogateAnalysisNode` trains a Gaussian process regressor
+# The ``SurrogateAnalysisNode`` trains a Gaussian process regressor
 # on the samples of the DOE,
 # and assesses its quality by cross-validation.
 surrogate_analysis_node = SurrogateAnalysisNode(
@@ -184,10 +184,10 @@ surrogate_model = TanOpenHoleSurrogate(
 # %%
 # The Sobol' analysis of the surrogate
 # ------------------------------------
-# The :class:`~.SensitivityAnalysisNode` samples the surrogate
+# The ``SensitivityAnalysisNode`` samples the surrogate
 # with the Sobol' analysis of GEMSEO, i.e. the DOE algorithm ``"OT_SOBOL_INDICES"``,
 # whose pick-freeze design suits the estimators of the Sobol' indices.
-# The settings of the Sobol' analysis are passed as a :class:`~.SobolAnalysisSettings`
+# The settings of the Sobol' analysis are passed as a ``SobolAnalysisSettings``
 # through ``sensitivity_settings``, e.g.:
 #
 # - ``compute_second_order``: whether to compute the second-order indices,
@@ -198,8 +198,8 @@ surrogate_model = TanOpenHoleSurrogate(
 # - ``confidence_level``: the level of the confidence intervals of the indices.
 #
 # The class of the settings selects the sensitivity analysis:
-# :class:`~.MorrisAnalysisSettings` (default), :class:`~.HSICAnalysisSettings`
-# or :class:`~.SobolAnalysisSettings`.
+# ``MorrisAnalysisSettings`` (default), ``HSICAnalysisSettings``
+# or ``SobolAnalysisSettings``.
 #
 # The second-order indices, which quantify the interactions between pairs of inputs,
 # need many samples to be estimated accurately; they are not computed here.

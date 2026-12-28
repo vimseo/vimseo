@@ -30,9 +30,13 @@ from typing import ClassVar
 
 from gemseo.utils.directory_creator import DirectoryNamingMethod
 from numpy import inf
+from numpy import log1p
 from numpy import maximum as np_maximum
 from numpy import minimum as np_minimum
 from numpy import sign
+from scipy.optimize import brentq
+from scipy.special import gamma
+from scipy.special import gammaln
 from sympy.parsing.sympy_parser import parse_expr
 
 from vimseo.analysis_nodes.base_analysis_node import BaseAnalysisNode
@@ -57,6 +61,27 @@ if TYPE_CHECKING:
 LOGGER = logging.getLogger(__name__)
 
 
+def _compute_weibull_shape(cov: float) -> float:
+    r"""Compute the shape of a Weibull distribution whose location is zero.
+
+    Args:
+        cov: The coefficient of variation of the distribution, which only depends on
+            its shape :math:`k`:
+            :math:`\sqrt{\Gamma(1+2/k)/\Gamma(1+1/k)^2-1}`.
+    """
+    target = log1p(cov**2)
+    # Bracket the inverse of the shape, close to cov for the usual values.
+    upper = 1.0
+    while gammaln(1 + 2 * upper) - 2 * gammaln(1 + upper) < target:
+        upper *= 2
+    return 1 / brentq(
+        lambda x: gammaln(1 + 2 * x) - 2 * gammaln(1 + x) - target,
+        0.0,
+        upper,
+        xtol=1e-14,
+    )
+
+
 class SpaceBuilder(BaseAnalysisNode):
     """A base class to derive builders of parameter spaces.
 
@@ -76,6 +101,8 @@ class SpaceBuilder(BaseAnalysisNode):
         "OTUniformDistribution",
         "OTTriangularDistribution",
         "OTNormalDistribution",
+        "OTWeibullDistribution",
+        "OTExponentialDistribution",
     )
     """The available distributions."""
 
@@ -355,7 +382,12 @@ class FromModelMinAndMax(FromMinAndMax):
 
 class FromCenterAndCov(SpaceBuilder):
     """A space builder which computes distributions from a center and a coefficient of
-    variation around the center."""
+    variation around the center.
+
+    The center is the mean of a normal, Weibull or exponential distribution, whose
+    standard deviation is the center times the coefficient of variation. The location of
+    a Weibull distribution is zero.
+    """
 
     def _compute_full_options(
         self, center, cov, name, minimum=None, maximum=None, lb=None, ub=None
@@ -366,6 +398,26 @@ class FromCenterAndCov(SpaceBuilder):
             return {
                 "mu": center,
                 "sigma": abs(cov * center),
+                "lower_bound": lb,
+                "upper_bound": ub,
+            }
+        if name == "OTWeibullDistribution":
+            # The support is on the side of the center: a negative variable has a
+            # Weibull distribution of the maximum.
+            shape = _compute_weibull_shape(cov)
+            return {
+                "location": 0.0,
+                "scale": abs(center) / gamma(1 + 1 / shape),
+                "shape": shape,
+                "use_weibull_min": center > 0,
+                "lower_bound": lb,
+                "upper_bound": ub,
+            }
+        if name == "OTExponentialDistribution":
+            standard_deviation = abs(cov * center)
+            return {
+                "loc": center - standard_deviation,
+                "rate": 1 / standard_deviation,
                 "lower_bound": lb,
                 "upper_bound": ub,
             }

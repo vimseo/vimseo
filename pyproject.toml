@@ -129,12 +129,18 @@ build-backend = "setuptools.build_meta"
 [tool.setuptools_scm]
 
 [tool.pytest.ini_options]
-# show extra info on xfailed, xpassed, and skipped tests
-#addopts = "--disable-pytest-warnings -rxs"
+# Show extra info on xfailed, xpassed, and skipped tests; reject unregistered marks.
+addopts = "-rxs --strict-markers"
 testpaths = ["tests"]
+# These logging settings are identical to the defaults of gemseo.configure_logger().
+log_file_level = "INFO"
+log_file_date_format = "%H:%M:%S"
+log_file_format = "%(levelname)8s - %(asctime)s: %(message)s"
 markers = [
     "fast: mark a test as running fast (a few seconds).",
     "medium_slow: mark a test as taking a few minutes to run.",
     "slow: mark a test as taking more than 15 min and less than one hour.",
     "very_slow: mark a test as taking more than one hour to run.",
+    "skip_under_windows: skip a test on Windows (see vimseo.utilities.pytest_conftest).",
+    "skip_under_linux: skip a test on Linux (see vimseo.utilities.pytest_conftest).",
 ]

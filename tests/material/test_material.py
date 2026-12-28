@@ -16,11 +16,16 @@
 from __future__ import annotations
 
 import json
+from math import gamma
 from pathlib import Path
 
 import pytest
+from gemseo.algos.parameter_space import ParameterSpace
 from gemseo.core.grammars.json_grammar import JSONGrammar
 
+from vimseo.analysis_nodes.space.random_variable_interface import (
+    add_random_variable_interface,
+)
 from vimseo.io.space_io import SpaceAnalysisNodeFileIO
 from vimseo.material.material import Material
 from vimseo.material.material import create_material_from_legacy_grammar
@@ -30,6 +35,7 @@ from vimseo.material.metadata import MaterialMetadata
 from vimseo.material.test_references import MATERIAL_TEST_REFERENCES
 from vimseo.material_lib import MATERIAL_LIB_DIR
 from vimseo.utilities.distribution import DistributionParameters
+from vimseo.utilities.distribution import InterfacedDistributionSettings
 from vimseo.utilities.distribution_utils import check_distribution
 
 
@@ -256,13 +262,38 @@ def test_update_uniform_distribution_keeps_parameters():
     assert prop.distribution.name == "Uniform"
 
 
-def test_unsupported_distribution_raises():
+@pytest.mark.parametrize(
+    "names", [("lower", "upper"), ("minimum", "maximum")], ids=["current", "legacy"]
+)
+@pytest.mark.parametrize("bounds", [{}, {"lower_bound": 80.0, "upper_bound": 130.0}])
+def test_to_parameter_space_uniform(names, bounds):
+    """Check that a uniform property whose bounds are wider than its distribution, as
+    the default ones, can be exported as a parameter space."""
+    prop = MaterialProperty(
+        name="x",
+        value=100.0,
+        distribution={"name": "Uniform", names[0]: 90.0, names[1]: 110.0},
+        **bounds,
+    )
+    material = Material(
+        name="m",
+        material_relations=[MaterialRelation(name="r", properties=[prop])],
+    )
+    distribution = material.to_parameter_space().distributions["x"]
+    assert distribution.math_lower_bound == pytest.approx([90.0])
+    assert distribution.math_upper_bound == pytest.approx([110.0])
+
+
+@pytest.mark.parametrize("distribution_name", ["LogNormal", "Beta"])
+def test_unsupported_distribution_raises(distribution_name):
     """Building a property with an unsupported distribution raises."""
-    with pytest.raises(ValueError, match="Only deterministic, Normal and Uniform"):
+    with pytest.raises(
+        ValueError, match="Only deterministic, Normal, Uniform, Triangular"
+    ):
         MaterialProperty(
             name="x",
             value=1.0,
-            distribution=DistributionParameters(name="Triangular"),
+            distribution=DistributionParameters(name=distribution_name),
         )
 
 
@@ -348,3 +379,181 @@ def test_material_property_value_out_of_bounds():
         r"\[0\.0, 2\.0\]\.",
     ):
         MaterialProperty(name="E", value=3.0, lower_bound=0.0, upper_bound=2.0)
+
+
+@pytest.fixture
+def normal_material():
+    """A material with two properties having a normal distribution."""
+    return Material(
+        name="m",
+        material_relations=[
+            MaterialRelation(
+                name="r",
+                properties=[
+                    MaterialProperty(
+                        name=name,
+                        value=100.0,
+                        lower_bound=-150.0,
+                        upper_bound=150.0,
+                        distribution=DistributionParameters(
+                            name="Normal", mu=100.0, sigma=5.0
+                        ),
+                    )
+                    for name in ("x", "y")
+                ],
+            )
+        ],
+    )
+
+
+@pytest.mark.parametrize(
+    ("value", "match"),
+    [
+        (200.0, "out of its bounds"),
+        (-100.0, "cannot be scaled"),
+        (0.0, "cannot be scaled"),
+    ],
+)
+def test_update_from_dict_invalid(normal_material, value, match):
+    """Check that an invalid value is rejected without updating any property."""
+    expected = normal_material.model_copy(deep=True)
+    with pytest.raises(ValueError, match=match):
+        normal_material.update_from_dict({"x": 110.0, "y": value})
+    assert normal_material == expected
+
+
+@pytest.mark.parametrize(
+    ("settings", "error", "match"),
+    [
+        (
+            InterfacedDistributionSettings(name="Normal", parameters=(100.0, 5.0)),
+            TypeError,
+            "is defined by InterfacedDistributionSettings, which is not supported",
+        ),
+    ],
+)
+def test_update_from_parameter_space_invalid(normal_material, settings, error, match):
+    """Check that a distribution which is not supported is rejected without updating
+    any property."""
+    expected = normal_material.model_copy(deep=True)
+    parameter_space = ParameterSpace()
+    add_random_variable_interface(
+        parameter_space, "x", DistributionParameters(name="Normal", mu=1.0, sigma=0.1)
+    )
+    add_random_variable_interface(parameter_space, "y", settings)
+    with pytest.raises(error, match=match):
+        normal_material.update_from_parameter_space(parameter_space)
+    assert normal_material == expected
+
+
+SCALED_DISTRIBUTIONS = [
+    {"name": "Normal", "mu": 100.0, "sigma": 5.0},
+    {"name": "Triangular", "lower": 90.0, "mode": 95.0, "upper": 115.0},
+    {"name": "Weibull", "location": 0.0, "scale": 105.0, "shape": 20.0},
+    {"name": "Weibull", "location": 60.0, "scale": 45.0, "shape": 3.0},
+    {
+        "name": "Weibull",
+        "location": 120.0,
+        "scale": 20.0,
+        "shape": 3.0,
+        "use_weibull_min": False,
+    },
+    {"name": "Exponential", "loc": 90.0, "rate": 0.1},
+]
+
+DISTRIBUTION_MEANS = [
+    100.0,
+    100.0,
+    105.0 * gamma(1.05),
+    60.0 + 45.0 * gamma(4 / 3),
+    120.0 - 20.0 * gamma(4 / 3),
+    100.0,
+]
+
+
+def _create_material(distribution, value=100.0, **bounds):
+    """Create a material with a single property ``x``."""
+    prop = MaterialProperty(name="x", value=value, distribution=distribution, **bounds)
+    return Material(
+        name="m", material_relations=[MaterialRelation(name="r", properties=[prop])]
+    )
+
+
+@pytest.mark.parametrize("distribution", SCALED_DISTRIBUTIONS)
+def test_update_from_dict_scales_distribution(tmp_wd, distribution):
+    """Check that a distribution is scaled to a new value: the value is its mean, and
+    its coefficient of variation and its skewness are kept.
+
+    The updated material can be saved and loaded.
+    """
+    material = _create_material(distribution)
+    initial = material.to_parameter_space().distributions["x"].marginals[0].distribution
+    material.update_from_dict({"x": 120.0})
+    assert material.get_property("r", "x").value == pytest.approx(120.0)
+    updated = material.to_parameter_space().distributions["x"].marginals[0].distribution
+    assert updated.getMean()[0] == pytest.approx(120.0)
+    assert updated.getStandardDeviation()[0] / 120.0 == pytest.approx(
+        initial.getStandardDeviation()[0] / initial.getMean()[0]
+    )
+    assert updated.getSkewness()[0] == pytest.approx(
+        initial.getSkewness()[0], rel=1e-4, abs=1e-6
+    )
+
+    material.to_json()
+    assert Material.from_json("m.json") == material
+
+
+@pytest.mark.parametrize(
+    ("distribution", "mean"), zip(SCALED_DISTRIBUTIONS, DISTRIBUTION_MEANS, strict=True)
+)
+def test_update_from_dict_back_to_mean(distribution, mean):
+    """Check that a distribution is recovered when its mean is set again."""
+    material = _create_material(distribution)
+    prop = material.get_property("r", "x")
+    expected = prop.distribution.model_dump()
+    material.update_from_dict({"x": 120.0})
+    material.update_from_dict({"x": mean})
+    assert prop.distribution.model_dump() == pytest.approx(expected)
+
+
+@pytest.mark.parametrize("distribution", SCALED_DISTRIBUTIONS)
+def test_update_from_dict_opposite_sign(distribution):
+    """Check that a distribution cannot be scaled to a value of opposite sign."""
+    with pytest.raises(ValueError, match="cannot be scaled from the mean"):
+        _create_material(distribution).update_from_dict({"x": -100.0})
+
+
+def test_update_from_dict_negative_weibull():
+    """Check the scaling of a Weibull distribution of a negative property."""
+    material = _create_material(
+        {
+            "name": "Weibull",
+            "location": 0.0,
+            "scale": 1500.0,
+            "shape": 20.0,
+            "use_weibull_min": False,
+        },
+        value=-1460.0,
+    )
+    material.update_from_dict({"x": -1600.0})
+    distribution = material.to_parameter_space().distributions["x"].marginals[0]
+    assert distribution.mean == pytest.approx(-1600.0)
+    assert distribution.math_upper_bound == pytest.approx(0.0)
+
+
+@pytest.mark.parametrize("distribution", SCALED_DISTRIBUTIONS)
+def test_update_from_parameter_space_distributions(distribution):
+    """Check that the supported distributions are set from a parameter space, and
+    truncated to the bounds of the property."""
+    material = _create_material({}, lower_bound=95.0, upper_bound=110.0)
+    parameter_space = ParameterSpace()
+    add_random_variable_interface(
+        parameter_space, "x", DistributionParameters(**distribution)
+    )
+    material.update_from_parameter_space(parameter_space)
+    assert material.get_property("r", "x").distribution == DistributionParameters(
+        **distribution, lower_bound=95.0, upper_bound=110.0
+    )
+    samples = material.to_parameter_space().compute_samples(100)
+    assert samples.min() >= 95.0
+    assert samples.max() <= 110.0

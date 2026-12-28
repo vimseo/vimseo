@@ -25,7 +25,7 @@
 Global sensitivity analysis: Morris and HSIC
 ============================================
 
-The :class:`~.SensitivityAnalysisNode` ranks the inputs of a model
+The ``SensitivityAnalysisNode`` ranks the inputs of a model
 by their influence on its outputs over a whole parameter space,
 with the Morris or the HSIC method.
 It samples the model with the sensitivity analysis of GEMSEO;
@@ -129,8 +129,8 @@ print(space_analysis_node.parameter_space)
 # The settings of the analysis are:
 #
 # - ``sensitivity_settings``: the settings of the sensitivity method,
-#   whose class selects it: :class:`~.MorrisAnalysisSettings` (default),
-#   :class:`~.HSICAnalysisSettings` or :class:`~.SobolAnalysisSettings`,
+#   whose class selects it: ``MorrisAnalysisSettings`` (default),
+#   ``HSICAnalysisSettings`` or ``SobolAnalysisSettings``,
 # - ``n_samples``: the number of samples; if 0, it is deduced from the method,
 #   e.g. ``n_replicates`` times the number of inputs plus one for Morris.
 #
@@ -184,9 +184,9 @@ figures["bar_plot"]
 # The Morris and Sobol' indices depend on the structure of their DOE,
 # so these methods always sample the model.
 # The HSIC method only requires independent samples,
-# which can be computed beforehand by a :class:`~.DOEAnalysisNode`,
+# which can be computed beforehand by a ``DOEAnalysisNode``,
 # for instance on a cluster;
-# its result is then passed to the :class:`~.SensitivityAnalysisNode` as ``doe_result``:
+# its result is then passed to the ``SensitivityAnalysisNode`` as ``doe_result``:
 # the model is not executed again.
 # This result records the DOE algorithm, which the analysis node checks.
 #

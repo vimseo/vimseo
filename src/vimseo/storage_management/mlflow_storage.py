@@ -328,7 +328,7 @@ class MlflowArchive(BaseArchiveManager):
         if src_dir == "" or self._current_run_id == "":
             return
 
-        for file_name in self._persistent_file_names:
+        for file_name in self.persistent_file_names:
             target = src_dir / file_name
             if target.is_file():
                 self._mlflow_client.log_artifact(self._current_run_id, str(target))
