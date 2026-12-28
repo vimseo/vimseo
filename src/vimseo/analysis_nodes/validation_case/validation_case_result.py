@@ -25,6 +25,10 @@ from typing import TYPE_CHECKING
 from typing import ClassVar
 
 from gemseo.datasets.io_dataset import IODataset
+from numpy import array
+from numpy import full
+from numpy import hypot
+from numpy import isfinite
 from numpy import mean
 from numpy import ndarray
 from pandas import DataFrame
@@ -32,6 +36,7 @@ from pandas import option_context
 from pydantic import Field
 
 from vimseo.analysis_nodes.base_analysis_node import BaseResult
+from vimseo.analysis_nodes.error_map_aggregation import ErrorMapAggregation
 from vimseo.analysis_nodes.result_visualization import BasePlotSettings
 from vimseo.analysis_nodes.result_visualization import create_figure
 from vimseo.analysis_nodes.result_visualization import flatten_numbers
@@ -74,6 +79,24 @@ class ValidationCaseVisualizationSettings(BasePlotSettings):
         default=None,
         description="The threshold used as mid-point for the color bar of the "
         "parallel coordinates plot.",
+    )
+    error_map_slice_input_name: str = Field(
+        default="",
+        description="The name of the input defining the slices of the error map: "
+        "a map of the two other inputs is drawn for each of its values. "
+        "It needs exactly three varying scalar inputs, selected with ``input_names`` "
+        "if there are more. If empty, a map is drawn for each pair of inputs.",
+    )
+    error_map_aggregation: ErrorMapAggregation = Field(
+        default=ErrorMapAggregation.MEAN,
+        description="How the errors of the points located in a same cell of the error "
+        "map are aggregated.",
+    )
+    error_map_n_bins: int = Field(
+        default=5,
+        ge=1,
+        description="The number of intervals of the inputs having many values "
+        "in the error map.",
     )
 
 
@@ -227,6 +250,16 @@ class ValidationCaseResult(BaseResult):
     def get_plot_choices(self) -> dict[str, list[str]]:
         if self.element_wise_metrics is None or not self.integrated_metrics:
             return {}
+
+        from vimseo.analysis_nodes.post_analysis_nodes.error_map_plot import (
+            get_varying_inputs,
+        )
+
+        varying_input_names = (
+            []
+            if self.stochastic_point_results
+            else list(get_varying_inputs(self.element_wise_metrics))
+        )
         return {
             "metric_names": list(self.integrated_metrics),
             "output_names": list(
@@ -239,7 +272,61 @@ class ValidationCaseResult(BaseResult):
             "input_names": self.element_wise_metrics.get_variable_names(
                 IODataset.INPUT_GROUP
             ),
+            # The slices need exactly three inputs.
+            **(
+                {"error_map_slice_input_name": varying_input_names}
+                if len(varying_input_names) == 3
+                else {}
+            ),
         }
+
+    def _get_uncertainties(
+        self, output_name: str
+    ) -> tuple[ndarray | None, ndarray | None]:
+        """Return the uncertainties of the reference and simulated values of an output.
+
+        For stochastic points, the uncertainty of a point combines the dispersion of its
+        samples with the uncertainty given in the settings, i.e. the type B uncertainty
+        of the measurement or the uncertainty inherent to the model. For deterministic
+        points, only the type B uncertainty of the measurement can be known.
+
+        Args:
+            output_name: The name of the output.
+
+        Returns:
+            The standard deviations of the reference values and of the simulated values
+            for each point, ``None`` when they are unknown.
+        """
+        if not self.stochastic_point_results:
+            uncertainty = (self.metadata.settings.get("typeb_uncertainties") or {}).get(
+                output_name
+            )
+            if uncertainty is None:
+                return None, None
+            return full(len(self.element_wise_metrics), float(uncertainty)), None
+
+        uncertainties = ([], [])
+        for point in self.stochastic_point_results:
+            for values, data, setting_name in zip(
+                uncertainties,
+                (point.measured_data, point.simulated_data),
+                ("typeb_uncertainties", "simulated_uncertainties"),
+                strict=True,
+            ):
+                samples = data.get_view(
+                    group_names=IODataset.OUTPUT_GROUP, variable_names=output_name
+                ).to_numpy(dtype=float)
+                samples = samples[isfinite(samples)]
+                dispersion = samples.std(ddof=1) if samples.size > 1 else 0.0
+                values.append(
+                    hypot(
+                        dispersion,
+                        (point.metadata.settings.get(setting_name) or {}).get(
+                            output_name, 0.0
+                        ),
+                    )
+                )
+        return array(uncertainties[0]), array(uncertainties[1])
 
     def _create_figures(
         self, settings: ValidationCaseVisualizationSettings
@@ -247,6 +334,7 @@ class ValidationCaseResult(BaseResult):
         if self.element_wise_metrics is None or not self.integrated_metrics:
             return {}
 
+        from vimseo.analysis_nodes.post_analysis_nodes.error_map_plot import ErrorMap
         from vimseo.analysis_nodes.post_analysis_nodes.error_scatter_matrix_plot import (
             ErrorScatterMatrix,
         )
@@ -293,9 +381,30 @@ class ValidationCaseResult(BaseResult):
                 figures[f"error_scatter_matrix_{suffix}"] = create_figure(
                     ErrorScatterMatrix, df, metric_name, output_name
                 )
-                figures[f"predict_vs_true_{suffix}"] = create_figure(
-                    PredictVsTrue, df, metric_name, output_name
+                reference_uncertainties, simulated_uncertainties = (
+                    self._get_uncertainties(output_name)
                 )
+                figures[f"predict_vs_true_{suffix}"] = create_figure(
+                    PredictVsTrue,
+                    df,
+                    metric_name,
+                    output_name,
+                    reference_uncertainties=reference_uncertainties,
+                    simulated_uncertainties=simulated_uncertainties,
+                )
+                # The inputs of a stochastic point are the means of its samples, whose
+                # noise would be taken for a variation of the inputs.
+                if not self.stochastic_point_results:
+                    figures[f"error_map_{suffix}"] = create_figure(
+                        ErrorMap,
+                        self.element_wise_metrics,
+                        metric_name,
+                        output_name,
+                        input_names=settings.input_names,
+                        slice_input_name=settings.error_map_slice_input_name,
+                        aggregation=settings.error_map_aggregation,
+                        n_bins=settings.error_map_n_bins,
+                    )
 
             figures[f"integrated_metric_bars_{metric_name}"] = create_figure(
                 IntegratedMetricBars, self.integrated_metrics, metric_name

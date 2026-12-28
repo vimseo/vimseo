@@ -16,6 +16,7 @@
 from __future__ import annotations
 
 from collections import defaultdict
+from collections.abc import Mapping  # ruff: ignore[typing-only-standard-library-import]
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -57,6 +58,12 @@ class DeterministicValidationCaseSettings(BaseCodeVerificationSettings):
         default=[],
         description="The names of the output on which validation is performed. "
         "By default, consider all the outputs of the reference samples.",
+    )
+    typeb_uncertainties: Mapping[str, float] = Field(
+        default_factory=dict,
+        description="A mapping of output names to the type B uncertainty of their "
+        "measurement, defined as a standard deviation. "
+        "It is shown by error bars on the predict-versus-true plot.",
     )
 
 

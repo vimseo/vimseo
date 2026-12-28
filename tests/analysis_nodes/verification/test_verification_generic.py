@@ -15,10 +15,14 @@
 
 from __future__ import annotations
 
+from itertools import product
+
 import pytest
 from gemseo.algos.parameter_space import ParameterSpace
+from gemseo.datasets.dataset import Dataset
 from gemseo.datasets.io_dataset import IODataset
 from gemseo.utils.directory_creator import DirectoryNamingMethod
+from numpy import array
 
 from vimseo.analysis_nodes.base_analysis_node import BaseAnalysisNode
 from vimseo.analysis_nodes.post_analysis_nodes.plot_factory import PlotFactory
@@ -185,6 +189,38 @@ def test_plot(tmp_wd, verificator):
         axis.get_xlabel() for axis in figures[f"errors_vs_inputs_{metric_name}"].axes
     }
     assert f"{metric_name}[{output_name}]" in labels
+
+
+def test_error_map(tmp_wd):
+    """Check the maps of the errors of a verification, by pair of inputs and by slice."""
+    names = ["x1", "x2", "x3"]
+    samples = array(list(product([1.0, 2.0], [10.0, 20.0, 30.0], [0.0, 1.0])))
+    metrics = Dataset()
+    metrics.add_group(IODataset.INPUT_GROUP, samples, names)
+    metrics.add_group("AbsoluteErrorMetric", samples.sum(axis=1)[:, None], ["y"])
+    result = VerificationResult(
+        element_wise_metrics=metrics,
+        simulation_and_reference=IODataset.from_array(
+            samples.sum(axis=1)[:, None],
+            variable_names=["y"],
+            variable_names_to_group_names={"y": IODataset.OUTPUT_GROUP},
+        ),
+        integrated_metrics={"AbsoluteErrorMetric": {"y": 1.0}},
+    )
+    key = "error_map_AbsoluteErrorMetric_y"
+    assert result.get_plot_choices()["error_map_slice_input_name"] == names
+
+    def count_maps(**options):
+        return sum(
+            trace.type == "heatmap" for trace in result.plot(**options)[key].data
+        )
+
+    assert count_maps() == 3
+    assert count_maps(input_names=["x1", "x3"]) == 1
+    assert count_maps(error_map_slice_input_name="x2") == 3
+    assert count_maps(error_map_slice_input_name="x3") == 2
+    # A single input does not define a map.
+    assert key not in result.plot(input_names=["x1"])
 
 
 def test_result_visualization(tmp_wd, verificator):
