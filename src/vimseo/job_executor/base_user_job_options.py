@@ -26,7 +26,9 @@ class BaseUserJobSettings(BaseSettings):
     """The base user job options."""
 
     n_cpus: int = Field(
-        default=1, description="The number of CPUs used by the external software."
+        default=1,
+        ge=1,
+        description="The number of CPUs used by the external software.",
     )
     executable: str = Field(
         default="", description="The path to the executable of the external software."

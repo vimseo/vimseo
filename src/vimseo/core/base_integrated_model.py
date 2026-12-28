@@ -935,10 +935,11 @@ class IntegratedModel(GemseoDisciplineWrapper):
         component, keeping its other options.
 
         Args:
-            n_cpus: The number of CPUs.
+            n_cpus: The number of CPUs, at least 1.
 
         Raises:
-            ValueError: When the run component has no job executor.
+            ValueError: When the run component has no job executor, or when the number
+                of CPUs is lower than 1.
         """
         job_executor = self.job_executor
         if job_executor is None:

@@ -176,9 +176,10 @@ figures["deflection_profile_vs_position_profile_for_deflection"]
 # %%
 # For a model running an external solver, the options of the job
 # can be modified.
-# The basic job options are defined in the pydantic model ``BaseUserJobSettings()``
-# and passed to the model's job executor. To set the number of CPUs to 2,
-# the following command can be used:
-# ``model.run.job_executor.set_options(BaseUserJobSettings(n_cpus=2))``.
+# To set the number of CPUs to 2, the following command can be used:
+# ``model.set_n_cpus(2)``.
+# The other basic job options are defined in the pydantic model
+# ``BaseUserJobSettings()``. They are changed through the job executor of the model,
+# e.g. ``model.job_executor.update_options(job_name="my_job")``.
 
 # %%
